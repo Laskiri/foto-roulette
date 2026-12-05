@@ -1,6 +1,9 @@
 import websocket from '@fastify/websocket';
 import { APP_NAME } from '@foto-roulette/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { PhotoStore } from './photos/photo-store.js';
+import { noRoomAccess } from './photos/room-access.js';
+import { photoRoutes } from './photos/routes.js';
 import { RoomManager, roomRoutes, WS_MAX_MESSAGE_BYTES } from './rooms/index.js';
 import { DEFAULT_WEB_ROOT, hasWebBuild, registerWebApp } from './static.js';
 
@@ -18,6 +21,8 @@ export async function buildApp({
 
   await app.register(websocket, { options: { maxPayload: WS_MAX_MESSAGE_BYTES } });
   await app.register(roomRoutes, { rooms: new RoomManager() });
+
+  await app.register(photoRoutes, { roomAccess: noRoomAccess, store: new PhotoStore() });
 
   app.get('/healthz', () => ({ ok: true }));
 
