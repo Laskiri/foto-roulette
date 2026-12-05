@@ -1,0 +1,227 @@
+// Pure state of the photo picker: which photos are in the batch, which are drawn and which are left.
+// No React, no DOM APIs beyond the `File` and `Blob` handles it carries around.
+import {
+  DEFAULT_PLAY_SET_SIZE,
+  MAX_PICK_PHOTOS,
+  MAX_UPLOAD_PHOTOS,
+  MIN_UPLOAD_PHOTOS,
+} from '@foto-roulette/shared';
+import type { SanitizeResult } from './sanitize';
+
+/** Returns a number in [0, 1), like `Math.random`. */
+export type Rng = () => number;
+
+export interface PickerLimits {
+  /** Files accepted into one batch. */
+  maxPick: number;
+  minPhotos: number;
+  recommendedPhotos: number;
+  maxPhotos: number;
+}
+
+export interface PickerSettings {
+  /** Photos drawn from the batch. */
+  playSetSize: number;
+}
+
+export interface PickerConfig {
+  limits: PickerLimits;
+  settings: PickerSettings;
+  rng: Rng;
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/** Fills in defaults and keeps every value within the bounds of the shared contract. */
+export function resolveConfig(
+  limits: Partial<PickerLimits> = {},
+  settings: Partial<PickerSettings> = {},
+  rng: Rng = Math.random,
+): PickerConfig {
+  const maxPick = clamp(limits.maxPick ?? MAX_PICK_PHOTOS, 1, MAX_PICK_PHOTOS);
+  const minPhotos = clamp(
+    limits.minPhotos ?? MIN_UPLOAD_PHOTOS,
+    MIN_UPLOAD_PHOTOS,
+    MAX_UPLOAD_PHOTOS,
+  );
+  const maxPhotos = clamp(limits.maxPhotos ?? MAX_UPLOAD_PHOTOS, minPhotos, MAX_UPLOAD_PHOTOS);
+  // CONTRACT-GAP: the shared contract has no "recommended" photo count; the default play set is used.
+  const recommendedPhotos = clamp(
+    limits.recommendedPhotos ?? DEFAULT_PLAY_SET_SIZE,
+    minPhotos,
+    maxPhotos,
+  );
+  const playSetSize = clamp(settings.playSetSize ?? DEFAULT_PLAY_SET_SIZE, minPhotos, maxPhotos);
+  return {
+    limits: { maxPick, minPhotos, recommendedPhotos, maxPhotos },
+    settings: { playSetSize },
+    rng,
+  };
+}
+
+export interface BatchPhoto {
+  id: number;
+  file: File;
+}
+
+export interface PendingPhoto extends BatchPhoto {
+  status: 'pending';
+}
+
+/** A sanitized photo. It deliberately holds no reference to the original file. */
+export interface ReadyPhoto {
+  status: 'ready';
+  id: number;
+  blob: Blob;
+  width: number;
+  height: number;
+}
+
+export type DrawnPhoto = PendingPhoto | ReadyPhoto;
+
+export interface PickerState {
+  /** Photos in the batch that have never been drawn. Drawing removes a photo for good. */
+  undrawn: readonly BatchPhoto[];
+  /** The current play set, in grid order. */
+  drawn: readonly DrawnPhoto[];
+  /** Identifies every file ever accepted, so a photo that was already shown cannot be re-added. */
+  knownFiles: ReadonlySet<string>;
+  nextId: number;
+  /** Drawn files that could not be sanitized. */
+  skipped: number;
+  /** Files of the latest selection that did not fit in the batch. */
+  overLimit: number;
+  /** Files of the latest selection that were already in the batch. */
+  duplicates: number;
+}
+
+export interface SanitizeOutcome {
+  id: number;
+  result: SanitizeResult;
+}
+
+export type PickerAction =
+  | { type: 'add'; files: readonly File[] }
+  | { type: 'veto'; id: number }
+  | { type: 'redraw' }
+  | { type: 'sanitized'; outcomes: readonly SanitizeOutcome[] };
+
+export const initialPickerState: PickerState = {
+  undrawn: [],
+  drawn: [],
+  knownFiles: new Set(),
+  nextId: 1,
+  skipped: 0,
+  overLimit: 0,
+  duplicates: 0,
+};
+
+/** Deterministic for a deterministic `config.rng`. Returns `state` itself when nothing changes. */
+export function pickerReducer(
+  state: PickerState,
+  action: PickerAction,
+  config: PickerConfig,
+): PickerState {
+  switch (action.type) {
+    case 'add':
+      return add(state, action.files, config);
+    case 'veto':
+      return veto(state, action.id, config.rng);
+    case 'redraw':
+      return redraw(state, config);
+    case 'sanitized':
+      return applyOutcomes(state, action.outcomes, config.rng);
+  }
+}
+
+export const isPending = (photo: DrawnPhoto): photo is PendingPhoto => photo.status === 'pending';
+export const isReady = (photo: DrawnPhoto): photo is ReadyPhoto => photo.status === 'ready';
+
+/** Size of the play set a redraw would produce. */
+export function redrawSize(state: PickerState, { settings }: PickerConfig): number {
+  return Math.min(settings.playSetSize, state.drawn.length + state.undrawn.length);
+}
+
+/** True once every photo of a non-empty batch has been shown. */
+export function isBatchExhausted(state: PickerState): boolean {
+  return state.knownFiles.size > 0 && state.undrawn.length === 0;
+}
+
+// A browser gives no identity to a picked file, so this is a best-effort match.
+const fileKey = (file: File) => JSON.stringify([file.name, file.size, file.lastModified]);
+
+function add(state: PickerState, files: readonly File[], config: PickerConfig): PickerState {
+  if (files.length === 0) return state;
+  // Only earlier selections are compared: one native selection never holds the same photo twice.
+  const fresh = files.filter((file) => !state.knownFiles.has(fileKey(file)));
+  const room = Math.max(config.limits.maxPick - state.knownFiles.size, 0);
+  const accepted = fresh.slice(0, room);
+  const knownFiles = new Set(state.knownFiles);
+  for (const file of accepted) knownFiles.add(fileKey(file));
+  const added = accepted.map((file, index) => ({ id: state.nextId + index, file }));
+
+  const missing = Math.max(config.settings.playSetSize - state.drawn.length, 0);
+  const { taken, rest } = draw([...state.undrawn, ...added], missing, config.rng);
+  return {
+    ...state,
+    undrawn: rest,
+    drawn: [...state.drawn, ...taken],
+    knownFiles,
+    nextId: state.nextId + added.length,
+    overLimit: fresh.length - accepted.length,
+    duplicates: files.length - fresh.length,
+  };
+}
+
+function veto(state: PickerState, id: number, rng: Rng): PickerState {
+  const index = state.drawn.findIndex((photo) => photo.id === id);
+  if (index === -1) return state;
+  const { taken, rest } = draw(state.undrawn, 1, rng);
+  return { ...state, undrawn: rest, drawn: state.drawn.toSpliced(index, 1, ...taken) };
+}
+
+function redraw(state: PickerState, config: PickerConfig): PickerState {
+  if (state.undrawn.length === 0) return state;
+  const size = redrawSize(state, config);
+  const { taken, rest } = draw(state.undrawn, size, config.rng);
+  // When too few new photos are left, some current ones stay so the play set does not shrink.
+  const kept = state.drawn.slice(state.drawn.length - (size - taken.length));
+  return { ...state, undrawn: rest, drawn: [...kept, ...taken] };
+}
+
+function applyOutcomes(
+  state: PickerState,
+  outcomes: readonly SanitizeOutcome[],
+  rng: Rng,
+): PickerState {
+  let { undrawn, skipped } = state;
+  const drawn = [...state.drawn];
+  let changed = false;
+  for (const { id, result } of outcomes) {
+    const index = drawn.findIndex((photo) => photo.id === id);
+    // The photo may have been vetoed or redrawn while it was being processed.
+    if (index === -1 || drawn[index]?.status !== 'pending') continue;
+    changed = true;
+    if (result.ok) {
+      const { blob, width, height } = result;
+      drawn[index] = { status: 'ready', id, blob, width, height };
+    } else {
+      const { taken, rest } = draw(undrawn, 1, rng);
+      undrawn = rest;
+      skipped += 1;
+      drawn.splice(index, 1, ...taken);
+    }
+  }
+  return changed ? { ...state, undrawn, drawn, skipped } : state;
+}
+
+/** Moves up to `count` random photos out of `pool`. */
+function draw(pool: readonly BatchPhoto[], count: number, rng: Rng) {
+  const rest = [...pool];
+  const taken: PendingPhoto[] = [];
+  while (taken.length < count && rest.length > 0) {
+    const index = Math.min(Math.floor(rng() * rest.length), rest.length - 1);
+    for (const { id, file } of rest.splice(index, 1)) taken.push({ status: 'pending', id, file });
+  }
+  return { taken, rest };
+}
