@@ -27,6 +27,9 @@ export interface PlayerColor {
 const NEON_LIGHT_TEXT = '#FFFDF9';
 const NEON_DARK_TEXT = '#120E24';
 
+/** Background of cards in the Neon theme. */
+export const NEON_CARD_SURFACE = '#211844';
+
 /** One entry per colour index, per theme. */
 export const PLAYER_PALETTES: Readonly<Record<ThemeId, readonly PlayerColor[]>> = {
   neon: [
@@ -39,13 +42,13 @@ export const PLAYER_PALETTES: Readonly<Record<ThemeId, readonly PlayerColor[]>> 
     { fill: '#FFD166', text: NEON_DARK_TEXT },
     { fill: '#06D6A0', text: NEON_DARK_TEXT },
     { fill: '#38BDF8', text: NEON_DARK_TEXT },
-    { fill: '#F97316', text: NEON_DARK_TEXT },
-    { fill: '#BE185D', text: NEON_LIGHT_TEXT },
-    { fill: '#84CC16', text: NEON_DARK_TEXT },
+    { fill: '#F044C8', text: NEON_DARK_TEXT },
+    { fill: '#C42092', text: NEON_LIGHT_TEXT },
+    { fill: '#A3E635', text: NEON_DARK_TEXT },
     { fill: '#F9A8D4', text: NEON_DARK_TEXT },
-    { fill: '#4F46E5', text: NEON_LIGHT_TEXT },
-    { fill: '#B91C1C', text: NEON_LIGHT_TEXT },
-    { fill: '#0F766E', text: NEON_LIGHT_TEXT },
+    { fill: '#C084FC', text: NEON_DARK_TEXT },
+    { fill: '#D42424', text: NEON_LIGHT_TEXT },
+    { fill: '#A5F3FC', text: NEON_DARK_TEXT },
   ],
 };
 

@@ -5,6 +5,7 @@ import {
   ColorIndexSchema,
   contrastRatio,
   getPlayerColor,
+  NEON_CARD_SURFACE,
   PLAYER_COLOR_COUNT,
   PLAYER_PALETTES,
   THEME_IDS,
@@ -33,6 +34,15 @@ describe.each(THEME_IDS)('%s player palette', (themeId) => {
 
   it.each(palette)('text $text meets WCAG AA on $fill', ({ fill, text }) => {
     expect(contrastRatio(fill, text)).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
+  });
+});
+
+describe('neon fills on the card surface', () => {
+  // Slots 0-5 are the designer's original tokens and are exempt.
+  const added = PLAYER_PALETTES.neon.slice(6).map(({ fill }, i) => ({ slot: i + 6, fill }));
+
+  it.each(added)('slot $slot ($fill) reaches 3:1', ({ fill }) => {
+    expect(contrastRatio(fill, NEON_CARD_SURFACE)).toBeGreaterThanOrEqual(3);
   });
 });
 
