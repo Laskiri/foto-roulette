@@ -4,7 +4,8 @@
 // DELETE /api/rooms/:code/photos/:photoId
 // GET    /api/rooms/:code/photo/:roundToken  response: image bytes
 //
-// Upload and delete authenticate with the `PLAYER_TOKEN_HEADER` header.
+// Upload and delete authenticate with the `PLAYER_TOKEN_HEADER` header and are only allowed while
+// the room is in `LOBBY`.
 import { z } from 'zod';
 import { MAX_UPLOAD_PHOTOS } from './room.js';
 
@@ -27,7 +28,7 @@ export type OwnPhoto = z.infer<typeof OwnPhotoSchema>;
 
 const photoCount = z.int().nonnegative().max(MAX_UPLOAD_PHOTOS);
 
-/** Query string of the upload request, e.g. `?planted=true`. */
+/** Query string of the upload request, e.g. `?planted=true`. Uploads are only allowed in `LOBBY`. */
 export const PhotoUploadQuerySchema = z.strictObject({
   planted: z
     .enum(['true', 'false'])
@@ -43,6 +44,7 @@ export const PhotoUploadResponseSchema = z.object({
 });
 export type PhotoUploadResponse = z.infer<typeof PhotoUploadResponseSchema>;
 
+/** Deleting is only allowed in `LOBBY`. */
 export const PhotoDeleteResponseSchema = z.object({
   deletedPhotoId: PhotoIdSchema,
   photoCount,

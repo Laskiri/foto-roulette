@@ -3,6 +3,7 @@ import {
   parseClientEvent,
   parseServerEvent,
   type ClientEvent,
+  type AutoAdvance,
   type ClientEventType,
   type FinalResults,
   type Reveal,
@@ -16,7 +17,7 @@ const roomCode = 'K7P4';
 const playerToken = 'player-token-0123456789';
 const roundToken = 'round-token-0123456789';
 
-const autoAdvance = { paused: false, autoAdvanceAt: 5000 };
+const autoAdvance: AutoAdvance = { paused: false, autoAdvanceAt: 5000 };
 
 const reveal: Reveal = {
   roundNumber: 1,
@@ -90,12 +91,14 @@ const snapshot: RoomSnapshot = {
   ],
   photoPoolSize: 16,
   you: { playerId: 'p1', photos: [{ photoId: 'ph_1', planted: false }] },
+  hostControls: false,
   game: { roundNumber: 2, roundCount: 15, roundCountAdjusted: false },
   round: {
     roundToken,
     roundStartTs: 1000,
     roundEndTs: 6000,
     guessedPlayerIds: ['p1'],
+    eligibleCount: 1,
     yourGuess: 'p1',
   },
   reveal: null,
@@ -133,10 +136,13 @@ const clientFixtures: Fixtures<ClientEvent, ClientEventType> = {
     valid: [
       { type: 'join_room', role: 'player', roomCode, name: 'Mikkel', emoji: '🐼' },
       { type: 'join_room', role: 'tv', roomCode },
+      { type: 'join_room', role: 'tv', roomCode, playerToken },
     ],
     invalid: [
       { type: 'join_room', role: 'player', roomCode },
       { type: 'join_room', role: 'tv', roomCode, name: 'TV' },
+      { type: 'join_room', role: 'tv', roomCode, playerToken: 'short' },
+      { type: 'join_room', role: 'player', roomCode, name: 'Mikkel', emoji: '🐼', playerToken },
       { type: 'join_room', role: 'admin', roomCode },
       { type: 'join_room', role: 'tv', roomCode: 'nope' },
     ],
@@ -186,11 +192,23 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
   room_joined: {
     valid: [
       { type: 'room_joined', role: 'player', playerId: 'p1', playerToken, snapshot },
-      { type: 'room_joined', role: 'tv', snapshot: { ...snapshot, you: null } },
+      {
+        type: 'room_joined',
+        role: 'tv',
+        hostControls: false,
+        snapshot: { ...snapshot, you: null },
+      },
+      {
+        type: 'room_joined',
+        role: 'tv',
+        hostControls: true,
+        snapshot: { ...snapshot, you: null, hostControls: true },
+      },
     ],
     invalid: [
       { type: 'room_joined', role: 'player', snapshot },
-      { type: 'room_joined', role: 'tv' },
+      { type: 'room_joined', role: 'tv', hostControls: false },
+      { type: 'room_joined', role: 'tv', snapshot },
     ],
   },
   room_snapshot: {
@@ -203,6 +221,21 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
     invalid: [
       { type: 'room_snapshot', snapshot: { ...snapshot, phase: 'PAUSED' } },
       { type: 'room_snapshot', snapshot: { ...snapshot, round: undefined } },
+      { type: 'room_snapshot', snapshot: { ...snapshot, hostControls: undefined } },
+      {
+        type: 'room_snapshot',
+        snapshot: { ...snapshot, round: { ...snapshot.round, eligibleCount: undefined } },
+      },
+      {
+        type: 'room_snapshot',
+        snapshot: {
+          ...snapshot,
+          you: {
+            playerId: 'p1',
+            photos: Array.from({ length: 31 }, (_, i) => ({ photoId: `ph_${i}`, planted: false })),
+          },
+        },
+      },
       { type: 'room_snapshot', snapshot: { ...snapshot, players: [{ id: 'p1' }] } },
     ],
   },
@@ -232,14 +265,42 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
   },
   auto_advance_changed: {
     valid: [{ type: 'auto_advance_changed', autoAdvance }],
-    invalid: [{ type: 'auto_advance_changed', autoAdvance: { paused: true } }],
+    invalid: [
+      { type: 'auto_advance_changed', autoAdvance: { paused: true } },
+      { type: 'auto_advance_changed', autoAdvance: { paused: true, autoAdvanceAt: 5000 } },
+      { type: 'auto_advance_changed', autoAdvance: { paused: false, autoAdvanceAt: null } },
+    ],
   },
   final_results: {
     valid: [{ type: 'final_results', finalResults }],
     invalid: [
       {
         type: 'final_results',
-        finalResults: { ...finalResults, superlatives: [{ id: 'best', playerId: null, value: 0 }] },
+        finalResults: {
+          ...finalResults,
+          superlatives: [{ id: 'best', playerId: null, value: null }],
+        },
+      },
+      {
+        type: 'final_results',
+        finalResults: {
+          ...finalResults,
+          superlatives: [{ id: 'lightning', playerId: null, value: 0 }],
+        },
+      },
+      {
+        type: 'final_results',
+        finalResults: {
+          ...finalResults,
+          superlatives: [{ id: 'lightning', playerId: 'p1', value: null }],
+        },
+      },
+      {
+        type: 'final_results',
+        finalResults: {
+          ...finalResults,
+          replay: Array.from({ length: 21 }, () => finalResults.replay[0]),
+        },
       },
     ],
   },
@@ -275,6 +336,19 @@ describe.each([
 });
 
 describe('unknown keys', () => {
+  it('are stripped from the settings in a snapshot', () => {
+    const result = parseServerEvent({
+      type: 'room_snapshot',
+      snapshot: { ...snapshot, settings: { ...snapshot.settings, theme: 'nordic' } },
+    });
+    expect(result.data).toStrictEqual({ type: 'room_snapshot', snapshot });
+  });
+
+  it('are rejected in client-sent settings', () => {
+    const settings = { theme: 'nordic' };
+    expect(parseClientEvent({ type: 'update_settings', settings }).success).toBe(false);
+  });
+
   it('are stripped from server events', () => {
     const result = parseServerEvent({ type: 'room_deleted', reason: 'idle', extra: 1 });
     expect(result.data).toEqual({ type: 'room_deleted', reason: 'idle' });

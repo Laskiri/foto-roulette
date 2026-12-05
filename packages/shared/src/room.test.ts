@@ -76,13 +76,14 @@ describe('Player', () => {
 
 describe('room basics', () => {
   it('lists every phase', () => {
-    expect(RoomPhaseSchema.options).toHaveLength(8);
+    expect(RoomPhaseSchema.options).toHaveLength(7);
+    expect(RoomPhaseSchema.safeParse('PHOTO_SELECT').success).toBe(false);
     expect(RoomPhaseSchema.safeParse('PAUSED').success).toBe(false);
   });
 
   it('accepts only unambiguous 4-character room codes', () => {
     expect(RoomCodeSchema.safeParse('K7P4').success).toBe(true);
-    for (const code of ['K7P', 'K7P45', 'k7p4', 'K0P4', 'KIP4']) {
+    for (const code of ['K7P', 'K7P45', 'k7p4', 'K0P4', 'KOP4', 'K1P4', 'KIP4', 'KLP4']) {
       expect(RoomCodeSchema.safeParse(code).success).toBe(false);
     }
   });

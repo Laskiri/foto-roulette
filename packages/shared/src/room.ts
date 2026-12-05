@@ -14,8 +14,8 @@ export const MAX_UPLOAD_PHOTOS = 30;
 
 export const MAX_PLAYER_NAME_LENGTH = 20;
 
-/** Characters used in room codes; 0/O and 1/I are left out. */
-export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Characters used in room codes. The look-alikes 0, O, 1, I and L are left out. */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
 export const RoomCodeSchema = z
   .string()
@@ -33,9 +33,22 @@ export type PlayerToken = z.infer<typeof PlayerTokenSchema>;
 export const RoundTokenSchema = tokenSchema;
 export type RoundToken = z.infer<typeof RoundTokenSchema>;
 
+/**
+ * The phase a room is in. There is no photo selection phase: picking photos is a per-player client
+ * screen while the room stays in `LOBBY`.
+ *
+ * - Only in `LOBBY`: `join_room` as a player, `update_settings` (host), photo upload and delete,
+ *   `ready` (both ways), `host_kick_player` and `host_start_game`.
+ * - `host_start_game` is valid when at least `MIN_PLAYERS` players are ready and the photo pool
+ *   covers `roundCount`; otherwise the deck builder (`deck.ts`) lowers the round count and raises
+ *   its warning flag.
+ * - `host_play_again`, sent from `FINAL_RESULTS`, returns the room to `LOBBY`: all photos are wiped,
+ *   every player's `photosReady` and `photoCount` are reset, and so are `score`, `streak` and
+ *   `maxStreak`.
+ * - TVs may join in any phase except `ROOM_DELETED`.
+ */
 export const RoomPhaseSchema = z.enum([
   'LOBBY',
-  'PHOTO_SELECT',
   'ROUND_PREPARE',
   'ROUND_ACTIVE',
   'ROUND_REVEAL',
@@ -47,6 +60,7 @@ export type RoomPhase = z.infer<typeof RoomPhaseSchema>;
 
 export const ROUND_COUNT_OPTIONS = [10, 15, 20] as const;
 export const ANSWER_SECONDS_OPTIONS = [5, 7, 10] as const;
+export const MAX_ROUND_COUNT = Math.max(...ROUND_COUNT_OPTIONS);
 const roundCountOption = z.literal(ROUND_COUNT_OPTIONS);
 const answerSecondsOption = z.literal(ANSWER_SECONDS_OPTIONS);
 
@@ -56,7 +70,10 @@ export const DEFAULT_ROOM_SETTINGS = {
   plantMode: false,
 } as const;
 
-/** Complete settings; missing fields get their defaults. */
+/**
+ * Complete settings; missing fields get their defaults. Rejects unknown keys. Server events embed a
+ * stripping variant (see `RoomSnapshotSchema.settings`).
+ */
 export const RoomSettingsSchema = z.strictObject({
   roundCount: roundCountOption.default(DEFAULT_ROOM_SETTINGS.roundCount),
   answerSeconds: answerSecondsOption.default(DEFAULT_ROOM_SETTINGS.answerSeconds),
