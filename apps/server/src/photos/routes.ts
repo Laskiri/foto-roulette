@@ -58,6 +58,7 @@ const LIMIT_REACHED = failure(
   `A player may upload at most ${MAX_UPLOAD_PHOTOS} photos`,
 );
 const INVALID_QUERY = failure(400, 'invalid_request', 'Invalid query string');
+// CONTRACT-GAP: `HttpErrorCode` has no code for an upload that was cancelled or timed out.
 const CANCELLED = failure(400, 'invalid_request', 'The upload was cancelled or timed out');
 
 function sendFailure(reply: FastifyReply, { status, code, message }: Failure): FastifyReply {
