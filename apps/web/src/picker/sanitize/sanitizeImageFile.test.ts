@@ -1,5 +1,7 @@
+import { MAX_PHOTO_BYTES } from '@foto-roulette/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeImageFile } from './sanitizeImageFile';
+import { sanitizeMany } from './sanitizeMany';
 import { fakeBitmap, fakeContext, jpegBlob, photoFile, stubOffscreenCanvas } from './testFakes';
 
 /** Fakes `<img>`: setting `src` loads or fails asynchronously, like a real element. */
@@ -72,6 +74,82 @@ describe('sanitizeImageFile', () => {
     expect(result).toMatchObject({ ok: true, width: 600, height: 800 });
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.82);
     expect(context.drawImage).toHaveBeenCalledOnce();
+  });
+
+  describe('size limit', () => {
+    /** Makes the first `oversized` encodes exceed the limit; later ones fit it exactly. */
+    function arrange(oversized: number, width = 4032, height = 3024) {
+      const bitmap = fakeBitmap(width, height);
+      vi.stubGlobal('createImageBitmap', () => Promise.resolve(bitmap));
+      const canvas = stubOffscreenCanvas();
+      let encodes = 0;
+      canvas.convertToBlob.mockImplementation(() => {
+        encodes += 1;
+        return Promise.resolve(jpegBlob(MAX_PHOTO_BYTES + (encodes <= oversized ? 1 : 0)));
+      });
+      const qualities = () => canvas.convertToBlob.mock.calls.map(([options]) => options?.quality);
+      const sizes = () => canvas.canvases.map(({ initialSize }) => initialSize);
+      return { ...canvas, bitmap, qualities, sizes };
+    }
+
+    const ladder = [0.82, 0.72, 0.62];
+    const allQualities = [...ladder, ...ladder, ...ladder];
+    const allSizes: [number, number][] = [
+      [1280, 960],
+      [1024, 768],
+      [819, 614],
+    ];
+
+    it.each([
+      ['fits exactly at q0.82', 0, 1280, 960],
+      ['needs q0.72', 1, 1280, 960],
+      ['needs q0.62', 2, 1280, 960],
+      ['needs one downscale', 3, 1024, 768],
+      ['needs one downscale and q0.72', 4, 1024, 768],
+      ['needs two downscales', 6, 819, 614],
+      ['only fits on the last attempt', 8, 819, 614],
+    ])('returns the first output that %s', async (_label, oversized, width, height) => {
+      const { qualities, sizes, canvases, context, bitmap } = arrange(oversized);
+
+      const result = await sanitizeImageFile(photoFile());
+
+      expect(result).toMatchObject({ ok: true, width, height });
+      expect(result.ok && result.blob.size).toBe(MAX_PHOTO_BYTES);
+      expect(qualities()).toEqual(allQualities.slice(0, oversized + 1));
+      expect(sizes()).toEqual(allSizes.slice(0, Math.floor(oversized / 3) + 1));
+      expect(context.drawImage).toHaveBeenLastCalledWith(bitmap, 0, 0, width, height);
+      expect(canvases.every((canvas) => canvas.width === 0)).toBe(true);
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    });
+
+    it('shrinks a small image relative to its own size', async () => {
+      const { sizes } = arrange(6, 600, 800);
+
+      await expect(sanitizeImageFile(photoFile())).resolves.toMatchObject({
+        ok: true,
+        width: 384,
+        height: 512,
+      });
+      expect(sizes()).toEqual([
+        [600, 800],
+        [480, 640],
+        [384, 512],
+      ]);
+    });
+
+    it('fails as too_large after the last attempt, and counts as a skipped file', async () => {
+      const { qualities, sizes, canvases, bitmap } = arrange(Number.POSITIVE_INFINITY);
+      const onProgress = vi.fn();
+
+      await expect(sanitizeMany([photoFile()], { onProgress })).resolves.toEqual([
+        { ok: false, reason: 'too_large' },
+      ]);
+      expect(onProgress).toHaveBeenCalledWith({ completed: 1, failed: 1, total: 1 });
+      expect(qualities()).toEqual(allQualities);
+      expect(sizes()).toEqual(allSizes);
+      expect(canvases.every((canvas) => canvas.width === 0)).toBe(true);
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    });
   });
 
   describe('<img> fallback', () => {

@@ -15,7 +15,7 @@ export function fakeContext() {
   return { fillStyle: '', imageSmoothingQuality: 'low', fillRect: vi.fn(), drawImage: vi.fn() };
 }
 
-export const jpegBlob = () => new Blob(['jpeg'], { type: 'image/jpeg' });
+export const jpegBlob = (bytes = 4) => new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
 
 /** Installs a fake `OffscreenCanvas` and returns what it records. */
 export function stubOffscreenCanvas({ hasContext = true } = {}) {
