@@ -41,7 +41,7 @@ interface PlayerStats {
   longestStreak: number;
   /** Other players' results on this player's photos (any outcome). */
   faced: number;
-  /** Of `faced`, the results that were wrong guesses. */
+  /** Of `faced`, the results that were wrong guesses or timeouts. */
   fooled: number;
 }
 
@@ -132,8 +132,9 @@ function pickWinner(
  *   guesses, timeouts included. Eligible: at least one correct guess. `value` is the percentage
  *   0-100. Ties: more correct guesses, then join order.
  * - `most_mysterious` (🎭 Mest mystiske): owner whose photos fooled the highest share of the
- *   other players. Fooled means a wrong guess on the owner's photo. The denominator is every
- *   other-player result on that owner's photos, timeouts included, so a timeout is not fooled.
+ *   other players. Fooled means a wrong guess or a timeout on the owner's photo, since a timeout
+ *   counts as a miss, as in the plant bluff bonus. The denominator is every other-player result
+ *   on that owner's photos.
  *   Eligible: at least one fooled player. `value` is the percentage 0-100. Ties: more fooled
  *   players, then join order.
  *
@@ -164,7 +165,7 @@ export function computeSuperlatives(
       recordGuess(player, result);
       if (owner) {
         owner.faced += 1;
-        if (result.outcome === 'wrong') owner.fooled += 1;
+        if (result.outcome !== 'correct') owner.fooled += 1;
       }
     }
     for (const player of stats.values()) {

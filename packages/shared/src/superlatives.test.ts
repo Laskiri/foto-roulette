@@ -214,14 +214,36 @@ describe('computeSuperlatives: 🎭 Mest mystiske', () => {
     });
   });
 
-  it('counts a timeout on the owner’s photo as not fooled but as a result in the denominator', () => {
-    // A's photos: B timed out, C was wrong -> 1 fooled of 2 (50%).
-    const rounds = [round('A', timeout('B'), wrong('C'))];
+  it('counts a timeout on the owner’s photo as fooled', () => {
+    // A's photos: B timed out (fooled), C answered correctly -> 1 fooled of 2 (50%).
+    const rounds = [round('A', timeout('B'), correct('C'))];
     const got = computeSuperlatives(['A', 'B', 'C'], rounds);
     expect(award(got, 'most_mysterious')).toEqual({
       id: 'most_mysterious',
       playerId: 'A',
       value: 50,
+    });
+  });
+
+  it('gives Mest mystiske to an owner whose photo only timeouts fooled', () => {
+    // A's photo: B and C both timed out -> 2 fooled of 2 (100%).
+    const rounds = [round('A', timeout('B'), timeout('C'))];
+    const got = computeSuperlatives(['A', 'B', 'C'], rounds);
+    expect(award(got, 'most_mysterious')).toEqual({
+      id: 'most_mysterious',
+      playerId: 'A',
+      value: 100,
+    });
+  });
+
+  it('ranks an owner fooled by timeouts above one fooled by half the guessers', () => {
+    // A: B and C timed out -> 2 of 2 (100%). D: B wrong, C correct -> 1 of 2 (50%).
+    const rounds = [round('A', timeout('B'), timeout('C')), round('D', wrong('B'), correct('C'))];
+    const got = computeSuperlatives(['A', 'B', 'C', 'D'], rounds);
+    expect(award(got, 'most_mysterious')).toEqual({
+      id: 'most_mysterious',
+      playerId: 'A',
+      value: 100,
     });
   });
 
@@ -253,7 +275,7 @@ describe('computeSuperlatives: 🎭 Mest mystiske', () => {
   });
 
   it('is not awarded to owners whose photos fooled nobody', () => {
-    const rounds = [round('A', correct('B'), timeout('C'))];
+    const rounds = [round('A', correct('B'), correct('C'))];
     expect(award(computeSuperlatives(['A', 'B', 'C'], rounds), 'most_mysterious')).toBeUndefined();
   });
 });
@@ -274,10 +296,10 @@ describe('computeSuperlatives: full result', () => {
   });
 
   it('omits an award when nobody qualifies, keeping the rest', () => {
-    // No correct guesses, so no Lynhurtig, Ustoppelig or Mesterdetektiv. C's photo fooled A.
+    // No correct guesses, so no Lynhurtig, Ustoppelig or Mesterdetektiv. C's photo fooled A and B.
     const rounds = [round('C', wrong('A', null), timeout('B'))];
     expect(computeSuperlatives(['A', 'B', 'C'], rounds)).toEqual([
-      { id: 'most_mysterious', playerId: 'C', value: 50 },
+      { id: 'most_mysterious', playerId: 'C', value: 100 },
     ]);
   });
 
@@ -305,9 +327,16 @@ describe('computeSuperlatives: nobody qualifies', () => {
     expect(computeSuperlatives(['A', 'B'], [])).toEqual([]);
   });
 
-  it('returns an empty list when every guess is a timeout', () => {
-    const rounds = [round('C', timeout('A'), timeout('B'))];
+  it('returns an empty list when nobody guessed on anyone’s photo', () => {
+    const rounds = [round('C'), round('A')];
     expect(computeSuperlatives(['A', 'B', 'C'], rounds)).toEqual([]);
+  });
+
+  it('awards only Mest mystiske when every guess is a timeout', () => {
+    const rounds = [round('C', timeout('A'), timeout('B'))];
+    expect(computeSuperlatives(['A', 'B', 'C'], rounds)).toEqual([
+      { id: 'most_mysterious', playerId: 'C', value: 100 },
+    ]);
   });
 
   it('returns an empty list when there are no players', () => {
