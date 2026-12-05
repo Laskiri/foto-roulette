@@ -16,6 +16,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:browser": "npm run test:browser -w @foto-roulette/web",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
