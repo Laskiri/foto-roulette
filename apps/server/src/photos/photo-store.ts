@@ -40,6 +40,9 @@ interface PendingUpload {
   abort: AbortController;
 }
 
+/** The code of the room that was dropped, or `null` when everything was. */
+export type WipeListener = (code: RoomCode | null) => void;
+
 /** The photos of one room, in upload order. */
 class RoomMediaStore {
   readonly photos = new Map<PhotoId, StoredPhoto>();
@@ -52,6 +55,12 @@ class RoomMediaStore {
 export class PhotoStore {
   readonly #rooms = new Map<RoomCode, RoomMediaStore>();
   readonly #pending = new Set<PendingUpload>();
+  readonly #wipeListeners: WipeListener[] = [];
+
+  /** Calls `listener` whenever a whole room, or everything, is dropped. */
+  onWipe(listener: WipeListener): void {
+    this.#wipeListeners.push(listener);
+  }
 
   /** `null` if the player's stored and in-progress uploads already fill the limit. */
   reserveUpload(code: RoomCode, playerId: PlayerId): UploadReservation | null {
@@ -97,6 +106,7 @@ export class PhotoStore {
   deleteRoom(code: RoomCode): void {
     this.#cancelUploads((upload) => upload.code === code);
     this.#rooms.delete(code);
+    this.#notifyWipe(code);
   }
 
   /** Drops every photo of the player and cancels their uploads in progress. */
@@ -111,6 +121,7 @@ export class PhotoStore {
   clear(): void {
     this.#cancelUploads(() => true);
     this.#rooms.clear();
+    this.#notifyWipe(null);
   }
 
   stats(): PhotoStoreStats {
@@ -137,6 +148,10 @@ export class PhotoStore {
     };
     room.photos.set(stored.photoId, stored);
     return stored;
+  }
+
+  #notifyWipe(code: RoomCode | null): void {
+    for (const listener of this.#wipeListeners) listener(code);
   }
 
   #cancelUploads(matches: (upload: PendingUpload) => boolean): void {
