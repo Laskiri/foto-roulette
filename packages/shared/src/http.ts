@@ -68,6 +68,8 @@ export const HttpErrorCodeSchema = z.enum([
   'photo_too_large',
   'unsupported_media_type',
   'photo_limit_reached',
+  /** The client cancelled the upload, or it timed out before the body completed. */
+  'upload_aborted',
   'internal_error',
 ]);
 export type HttpErrorCode = z.infer<typeof HttpErrorCodeSchema>;

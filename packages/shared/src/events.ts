@@ -443,9 +443,15 @@ export const ErrorCodeSchema = z.enum([
   'not_host',
   'wrong_phase',
   'player_not_found',
+  /** The host tried to kick a player who is still connected. Only disconnected players can be kicked. */
+  'player_still_connected',
   'not_enough_players',
   'not_enough_photos',
   'kicked',
+  /** A socket that has not joined a room sent a room event. */
+  'not_joined',
+  /** A socket that already holds a seat sent `create_room` or `join_room` again. */
+  'already_joined',
   'internal_error',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
