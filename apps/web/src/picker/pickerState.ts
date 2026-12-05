@@ -8,6 +8,9 @@ import {
 } from '@foto-roulette/shared';
 import type { SanitizeResult } from './sanitize';
 
+/** Extra files that may be decoded per draw to replace unreadable ones. */
+export const MAX_REPLACEMENT_DRAWS = 4;
+
 /** Returns a number in [0, 1), like `Math.random`. */
 export type Rng = () => number;
 
@@ -45,7 +48,6 @@ export function resolveConfig(
     MAX_UPLOAD_PHOTOS,
   );
   const maxPhotos = clamp(limits.maxPhotos ?? MAX_UPLOAD_PHOTOS, minPhotos, MAX_UPLOAD_PHOTOS);
-  // CONTRACT-GAP: the shared contract has no "recommended" photo count; the default play set is used.
   const recommendedPhotos = clamp(
     limits.recommendedPhotos ?? DEFAULT_PLAY_SET_SIZE,
     minPhotos,
@@ -89,6 +91,10 @@ export interface PickerState {
   nextId: number;
   /** Drawn files that could not be sanitized. */
   skipped: number;
+  /** Replacements for unreadable files drawn since the last draw started. */
+  replacements: number;
+  /** True when an unreadable file was left unreplaced because of {@link MAX_REPLACEMENT_DRAWS}. */
+  replacementCapHit: boolean;
   /** Files of the latest selection that did not fit in the batch. */
   overLimit: number;
   /** Files of the latest selection that were already in the batch. */
@@ -112,6 +118,8 @@ export const initialPickerState: PickerState = {
   knownFiles: new Set(),
   nextId: 1,
   skipped: 0,
+  replacements: 0,
+  replacementCapHit: false,
   overLimit: 0,
   duplicates: 0,
 };
@@ -168,6 +176,8 @@ function add(state: PickerState, files: readonly File[], config: PickerConfig): 
     drawn: [...state.drawn, ...taken],
     knownFiles,
     nextId: state.nextId + added.length,
+    replacements: 0,
+    replacementCapHit: false,
     overLimit: fresh.length - accepted.length,
     duplicates: files.length - fresh.length,
   };
@@ -177,7 +187,14 @@ function veto(state: PickerState, id: number, rng: Rng): PickerState {
   const index = state.drawn.findIndex((photo) => photo.id === id);
   if (index === -1) return state;
   const { taken, rest } = draw(state.undrawn, 1, rng);
-  return { ...state, undrawn: rest, drawn: state.drawn.toSpliced(index, 1, ...taken) };
+  // A veto during processing belongs to the running draw, so it does not renew the allowance.
+  const replacements = state.drawn.some(isPending) ? state.replacements : 0;
+  return {
+    ...state,
+    undrawn: rest,
+    drawn: state.drawn.toSpliced(index, 1, ...taken),
+    replacements,
+  };
 }
 
 function redraw(state: PickerState, config: PickerConfig): PickerState {
@@ -186,7 +203,13 @@ function redraw(state: PickerState, config: PickerConfig): PickerState {
   const { taken, rest } = draw(state.undrawn, size, config.rng);
   // When too few new photos are left, some current ones stay so the play set does not shrink.
   const kept = state.drawn.slice(state.drawn.length - (size - taken.length));
-  return { ...state, undrawn: rest, drawn: [...kept, ...taken] };
+  return {
+    ...state,
+    undrawn: rest,
+    drawn: [...kept, ...taken],
+    replacements: 0,
+    replacementCapHit: false,
+  };
 }
 
 function applyOutcomes(
@@ -194,7 +217,7 @@ function applyOutcomes(
   outcomes: readonly SanitizeOutcome[],
   rng: Rng,
 ): PickerState {
-  let { undrawn, skipped } = state;
+  let { undrawn, skipped, replacements, replacementCapHit } = state;
   const drawn = [...state.drawn];
   let changed = false;
   for (const { id, result } of outcomes) {
@@ -206,13 +229,16 @@ function applyOutcomes(
       const { blob, width, height } = result;
       drawn[index] = { status: 'ready', id, blob, width, height };
     } else {
-      const { taken, rest } = draw(undrawn, 1, rng);
+      const allowed = replacements < MAX_REPLACEMENT_DRAWS;
+      const { taken, rest } = draw(undrawn, allowed ? 1 : 0, rng);
+      if (!allowed && undrawn.length > 0) replacementCapHit = true;
       undrawn = rest;
+      replacements += taken.length;
       skipped += 1;
       drawn.splice(index, 1, ...taken);
     }
   }
-  return changed ? { ...state, undrawn, drawn, skipped } : state;
+  return changed ? { ...state, undrawn, drawn, skipped, replacements, replacementCapHit } : state;
 }
 
 /** Moves up to `count` random photos out of `pool`. */

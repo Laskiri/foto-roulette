@@ -47,6 +47,8 @@ export function PhotoPicker({
   const locked = disabled || processing;
   const readyCount = state.drawn.filter(isReady).length;
   const exhausted = isBatchExhausted(state);
+  const missing = config.settings.playSetSize - state.drawn.length;
+  const shortfall = state.replacementCapHit && !processing && !exhausted && missing > 0;
 
   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -97,6 +99,7 @@ export function PhotoPicker({
         {state.overLimit > 0 && <p>{copy.overLimit(state.overLimit, maxPick)}</p>}
         {state.duplicates > 0 && <p>{copy.duplicates(state.duplicates)}</p>}
         {state.skipped > 0 && <p>{skippedFilesMessage(state.skipped)}</p>}
+        {shortfall && <p>{copy.shortfall(missing)}</p>}
         {exhausted && (
           <p>
             {copy.exhausted}
