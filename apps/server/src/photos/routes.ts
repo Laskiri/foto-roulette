@@ -7,15 +7,21 @@ import {
   PLAYER_TOKEN_HEADER,
   PlayerTokenSchema,
   RoomCodeSchema,
-  type HttpErrorCode,
-  type HttpErrorResponse,
   type OwnPhoto,
   type PhotoDeleteResponse,
   type PhotoUploadResponse,
   type PlayerId,
   type RoomCode,
 } from '@foto-roulette/shared';
-import type { FastifyError, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import {
+  failure,
+  PHOTO_NOT_FOUND,
+  ROOM_NOT_FOUND,
+  sendFailure,
+  useFailureErrorHandler,
+  type Failure,
+} from './http-failure.js';
 import { detectImageType } from './image-type.js';
 import type { PhotoStore } from './photo-store.js';
 import { discardRest, readBody } from './read-body.js';
@@ -30,22 +36,8 @@ export interface PhotoRoutesOptions {
   uploadTimeoutMs?: number;
 }
 
-interface Failure {
-  status: number;
-  code: HttpErrorCode;
-  message: string;
-}
-
-const failure = (status: number, code: HttpErrorCode, message: string): Failure => ({
-  status,
-  code,
-  message,
-});
-
-const ROOM_NOT_FOUND = failure(404, 'room_not_found', 'No such room');
 const INVALID_TOKEN = failure(401, 'invalid_token', 'Missing or unknown player token');
 const WRONG_PHASE = failure(409, 'wrong_phase', 'Photos can only be changed in LOBBY');
-const PHOTO_NOT_FOUND = failure(404, 'photo_not_found', 'No such photo');
 const NOT_OWNER = failure(403, 'forbidden', 'Only the owner may delete a photo');
 const TOO_LARGE = failure(
   413,
@@ -60,11 +52,6 @@ const LIMIT_REACHED = failure(
 );
 const INVALID_QUERY = failure(400, 'invalid_request', 'Invalid query string');
 const CANCELLED = failure(400, 'upload_aborted', 'The upload was cancelled or timed out');
-
-function sendFailure(reply: FastifyReply, { status, code, message }: Failure): FastifyReply {
-  const body: HttpErrorResponse = { error: { code, message } };
-  return reply.code(status).send(body);
-}
 
 type Authorization =
   { ok: true; code: RoomCode; playerId: PlayerId } | { ok: false; failure: Failure };
@@ -126,14 +113,7 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
     next();
   });
 
-  app.setErrorHandler<FastifyError>((error, request, reply) => {
-    const status = error.statusCode ?? 500;
-    if (status < 500) {
-      return sendFailure(reply, failure(status, 'invalid_request', error.message));
-    }
-    request.log.error(error);
-    return sendFailure(reply, failure(500, 'internal_error', 'Internal error'));
-  });
+  useFailureErrorHandler(app);
 
   // A rejected request may still be sending its body: read it away within limits, so that it is
   // neither kept in memory nor able to hold the connection open.
