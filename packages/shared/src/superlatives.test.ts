@@ -129,7 +129,8 @@ describe('computeSuperlatives: 🔥 Ustoppelig', () => {
       round('C', correct('A'), wrong('B')),
       round('C', correct('A'), wrong('B')),
     ];
-    const got = computeSuperlatives(['A', 'B', 'C'], rounds);
+    // B joins first, so only the total-correct tie-breaker can make A win.
+    const got = computeSuperlatives(['B', 'A', 'C'], rounds);
     expect(award(got, 'unstoppable')?.playerId).toBe('A');
   });
 
@@ -231,7 +232,8 @@ describe('computeSuperlatives: 🎭 Mest mystiske', () => {
       round('A', wrong('B'), correct('C')),
       round('B', wrong('A'), correct('C')),
     ];
-    const got = computeSuperlatives(['A', 'B', 'C'], rounds);
+    // B joins first, so only the fooled-count tie-breaker can make A win.
+    const got = computeSuperlatives(['B', 'A', 'C'], rounds);
     expect(award(got, 'most_mysterious')).toEqual({
       id: 'most_mysterious',
       playerId: 'A',
