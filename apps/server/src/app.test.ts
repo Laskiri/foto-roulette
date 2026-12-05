@@ -5,10 +5,13 @@ describe('GET /healthz', () => {
   it('reports ok', async () => {
     const app = await buildApp();
 
-    const response = await app.inject({ method: 'GET', url: '/healthz' });
+    try {
+      const response = await app.inject({ method: 'GET', url: '/healthz' });
 
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ ok: true });
-    await app.close();
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ ok: true });
+    } finally {
+      await app.close();
+    }
   });
 });
