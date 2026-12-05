@@ -1,0 +1,26 @@
+# Dependencies and build output are installed or built inside the image.
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+
+# Version control, CI and editor files.
+.git
+.github
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Logs, env files and local tooling.
+*.log
+.env
+.env.*
+!.env.example
+.claude
+.orca
+
+# Docs and tests are not needed at runtime.
+README.md
+**/*.test.ts
+**/vitest.config.ts
