@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   initialPickerState,
   isBatchExhausted,
+  isPending,
+  MAX_REPLACEMENT_DRAWS,
   pickerReducer,
   redrawSize,
   resolveConfig,
@@ -233,6 +235,21 @@ describe('sanitize results', () => {
     expect(after.undrawn).toHaveLength(3);
   });
 
+  it('treats a file that stays too large as skipped and draws another', () => {
+    const cfg = config();
+    const before = picked(20, cfg);
+    const id = ids(before)[0]!;
+
+    const after = run(before, cfg, {
+      type: 'sanitized',
+      outcomes: [{ id, result: { ok: false, reason: 'too_large' } }],
+    });
+
+    expect(after.skipped).toBe(1);
+    expect(before.undrawn.map((photo) => photo.id)).toContain(ids(after)[0]);
+    expect(after.undrawn).toHaveLength(3);
+  });
+
   it('shrinks the set when a file fails and none are left', () => {
     const cfg = config();
     const before = picked(6, cfg);
@@ -249,5 +266,79 @@ describe('sanitize results', () => {
     const vetoed = run(before, cfg, { type: 'veto', id });
 
     expect(run(vetoed, cfg, { type: 'sanitized', outcomes: [success(id)] })).toBe(vetoed);
+  });
+});
+
+describe('replacement cap', () => {
+  const failPending = (state: PickerState, cfg: PickerConfig) =>
+    run(state, cfg, {
+      type: 'sanitized',
+      outcomes: state.drawn.filter(isPending).map((p) => failure(p.id)),
+    });
+
+  /** Fails every pending photo until none are left, and counts the files that were decoded. */
+  function failAll(start: PickerState, cfg: PickerConfig) {
+    let state = start;
+    let decoded = 0;
+    while (state.drawn.some(isPending)) {
+      decoded += state.drawn.filter(isPending).length;
+      state = failPending(state, cfg);
+    }
+    return { state, decoded };
+  }
+
+  it('decodes at most the play set plus the extra files per draw', () => {
+    const cfg = config();
+
+    const { state, decoded } = failAll(picked(100, cfg), cfg);
+
+    expect(decoded).toBe(16 + MAX_REPLACEMENT_DRAWS);
+    expect(state.drawn).toHaveLength(0);
+    expect(state.undrawn).toHaveLength(80);
+    expect(state.replacementCapHit).toBe(true);
+  });
+
+  it('renews the allowance for a redraw and for more files', () => {
+    const cfg = config();
+    const first = failAll(picked(60, cfg), cfg).state;
+
+    const redrawn = run(first, cfg, { type: 'redraw' });
+    expect(redrawn.replacementCapHit).toBe(false);
+    const second = failAll(redrawn, cfg);
+    const third = failAll(run(second.state, cfg, { type: 'add', files: files(5, 'more') }), cfg);
+
+    expect(second.decoded).toBe(20);
+    expect(third.decoded).toBe(20);
+  });
+
+  it('gives a veto between draws its own allowance', () => {
+    const cfg = config(5);
+    let state = picked(40, cfg);
+    state = run(state, cfg, { type: 'sanitized', outcomes: ids(state).map(success) });
+
+    const { decoded } = failAll(run(state, cfg, { type: 'veto', id: ids(state)[0]! }), cfg);
+
+    expect(decoded).toBe(1 + MAX_REPLACEMENT_DRAWS);
+  });
+
+  it('does not renew the allowance for a veto while processing', () => {
+    const cfg = config(5);
+    let state = failPending(picked(40, cfg), cfg);
+    const [first, second] = ids(state);
+    state = run(state, cfg, { type: 'sanitized', outcomes: [success(first!)] });
+    expect(state.drawn.some((photo) => photo.id === second)).toBe(true);
+
+    const vetoed = run(state, cfg, { type: 'veto', id: first! });
+
+    expect(vetoed.replacements).toBe(state.replacements);
+    expect(vetoed.replacements).toBeGreaterThan(0);
+  });
+
+  it('is not reported when the batch simply runs out', () => {
+    const cfg = config();
+
+    const { state } = failAll(picked(10, cfg), cfg);
+
+    expect(state.replacementCapHit).toBe(false);
   });
 });

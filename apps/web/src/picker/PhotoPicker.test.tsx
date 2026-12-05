@@ -241,6 +241,37 @@ describe('PhotoPicker', () => {
     expect(screen.getByText('3 filer kunne ikke indlæses og blev sprunget over')).toBeTruthy();
   });
 
+  it('skips a file that stays too large and draws another in its place', async () => {
+    sanitize.mockImplementationOnce(async (batch) => {
+      const results = await fakeSanitize(batch);
+      return results.with(0, { ok: false, reason: 'too_large' });
+    });
+    setup({ settings: { playSetSize: 5 } });
+
+    await pick(files(20));
+
+    await waitFor(() => expect(thumbnails()).toHaveLength(5));
+    expect(screen.getByText('1 fil kunne ikke indlæses og blev sprunget over')).toBeTruthy();
+    expect(sanitize.mock.calls.map(([batch]) => batch.length)).toEqual([5, 1]);
+    expect(new Set(sanitizedNames()).size).toBe(6);
+    expect(shownNames()).not.toContain(sanitizedNames()[0]);
+  });
+
+  it('stops replacing unreadable files at the cap and shows the shortfall', async () => {
+    setup();
+
+    await pick(files(100, 'bad'));
+
+    await waitFor(() => expect(screen.getByText(/udvalget mangler 16 billeder/)).toBeTruthy());
+    expect(sanitizedNames()).toHaveLength(20);
+    expect(screen.getByText('20 filer kunne ikke indlæses og blev sprunget over')).toBeTruthy();
+
+    await click('🎲 Bland udvalg (16)');
+
+    await waitFor(() => expect(sanitizedNames()).toHaveLength(40));
+    expect(screen.getByText(/udvalget mangler 16 billeder/)).toBeTruthy();
+  });
+
   it('can be frozen', async () => {
     const { rerender, onChange } = setup();
     await pick(files(20));

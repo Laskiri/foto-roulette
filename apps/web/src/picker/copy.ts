@@ -22,6 +22,8 @@ export const pickerCopy = {
     `${ignored} ${ignored === 1 ? 'fil blev' : 'filer blev'} ignoreret – du kan højst vælge ${maxPick} billeder`,
   duplicates: (count: number) =>
     `${count} ${count === 1 ? 'billede var' : 'billeder var'} allerede valgt`,
+  shortfall: (missing: number) =>
+    `For mange filer kunne ikke indlæses, så udvalget mangler ${missing} ${missing === 1 ? 'billede' : 'billeder'}. Bland udvalget eller tilføj flere for at prøve igen.`,
   exhausted: 'Der er ikke flere nye billeder at trække fra dit udvalg.',
   exhaustedAddMore: 'Tryk på “+ Tilføj flere” for at få nye.',
 } as const;
