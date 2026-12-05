@@ -1,0 +1,8 @@
+/* Colours come from the theme object (src/theme) as custom properties. Never hard-code them. */
+body {
+  margin: 0;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-text);
+}

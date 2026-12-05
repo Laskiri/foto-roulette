@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.src.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "vite.config.ts", "vitest.config.ts"],
+  "exclude": [],
+  "references": [{ "path": "../../packages/shared/tsconfig.src.json" }]
+}
