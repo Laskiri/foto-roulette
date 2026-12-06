@@ -27,11 +27,16 @@ export const uploadCopy = {
   failure: (position: number, message: string) => `Billede ${position}: ${message}`,
   failedThumbnail: (position: number) => `Billede ${position}, ikke uploadet`,
   tooFewUploaded: (uploaded: number, min: number) =>
-    `Kun ${uploaded} billeder er uploadet. Der skal mindst ${min} til – prøv igen.`,
+    `Kun ${uploaded} ${uploaded === 1 ? 'billede er' : 'billeder er'} uploadet. Der skal mindst ${min} til – prøv igen.`,
   retry: '🔁 Prøv igen',
   continueWith: (count: number) => `Fortsæt med ${count} billeder`,
-  deleteFailed: (message: string) =>
-    `Et fravalgt billede kunne ikke slettes på serveren: ${message}`,
+  deleteFailed: {
+    dropped: (message: string) => `Et fravalgt billede kunne ikke slettes på serveren: ${message}`,
+    stray: (message: string) =>
+      `En overflødig kopi af et billede kunne ikke slettes på serveren: ${message}`,
+    planted: (message: string) =>
+      `Et billede, hvor planteringen blev ændret, kunne ikke erstattes på serveren: ${message}`,
+  },
   doneTitle: 'Du er klar!',
   doneText: (count: number) => `${count} billeder er uploadet. Vent på, at værten starter spillet.`,
   edit: 'Rediger billeder',

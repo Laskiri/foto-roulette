@@ -28,6 +28,13 @@ export interface SyncResult {
   failures: readonly UploadFailure[];
 }
 
+export interface ReconcileResult {
+  /** The first error of a failed delete, or `null`. */
+  error: UploadErrorCode | null;
+  /** How many photos were deleted. The server marks the player as not ready after each delete. */
+  deleted: number;
+}
+
 export interface SyncOptions {
   transport: UploadTransport;
   onProgress?: (progress: UploadProgress) => void;
@@ -43,7 +50,9 @@ async function withRetry<T>(request: () => Promise<T>, isCancelled: () => boolea
     try {
       return await request();
     } catch (error) {
-      if (attempt >= RETRIES || isCancelled()) throw error;
+      // A photo that is already gone will not come back, so there is nothing to retry.
+      const gone = error instanceof UploadError && error.code === 'photo_not_found';
+      if (attempt >= RETRIES || isCancelled() || gone) throw error;
     }
   }
 }
@@ -62,7 +71,11 @@ export class ServerPool {
   readonly #stored = new Map<number, OwnPhoto>();
   readonly #deleting = new Map<number, Promise<UploadErrorCode | null>>();
 
-  readonly #strays = new Set<PhotoId>();
+  /** Stray deletes under way, by photo id. `sync` waits for them. */
+  readonly #strays = new Map<PhotoId, Promise<UploadErrorCode | null | 'deleted'>>();
+  /** Photos this pool has deleted. Ids are never reused, so an older list that still shows one is stale. */
+  readonly #gone = new Set<PhotoId>();
+  #synced = false;
   readonly #deleteLimit = createLimiter(UPLOAD_CONCURRENCY);
 
   /** How many of `photos` are on the server. */
@@ -88,33 +101,41 @@ export class ServerPool {
   /**
    * Deletes the photos the server lists for this player that the pool does not know about. Call it
    * only while no upload is under way, or a photo whose response has not arrived yet looks like a
-   * stray. Returns the first error, or `null`.
+   * stray. Does nothing until this pool has synced once: a fresh pool knows nothing, so the photos
+   * a player uploaded before a reload would all look like strays.
    */
   async reconcile(
     serverPhotos: readonly OwnPhoto[],
     transport: UploadTransport,
-  ): Promise<UploadErrorCode | null> {
+  ): Promise<ReconcileResult> {
+    if (!this.#synced) return { error: null, deleted: 0 };
     const known = new Set([...this.#stored.values()].map((photo) => photo.photoId));
-    const strays = serverPhotos
-      .map((photo) => photo.photoId)
-      .filter((photoId) => !known.has(photoId) && !this.#strays.has(photoId));
-    const errors = await Promise.all(
-      strays.map((photoId) => {
-        this.#strays.add(photoId);
-        return this.#deleteLimit(async (): Promise<UploadErrorCode | null> => {
+    const pending = [...new Set(serverPhotos.map((photo) => photo.photoId))]
+      .filter(
+        (photoId) => !known.has(photoId) && !this.#gone.has(photoId) && !this.#strays.has(photoId),
+      )
+      .map((photoId) => {
+        const request = this.#deleteLimit(async (): Promise<UploadErrorCode | null | 'deleted'> => {
           try {
             await withRetry(() => transport.delete(photoId), never);
-            return null;
+            this.#gone.add(photoId);
+            return 'deleted';
           } catch (error) {
             const code = errorCode(error);
+            if (code === 'photo_not_found') this.#gone.add(photoId);
             return code === 'photo_not_found' ? null : code;
           }
         }).finally(() => {
           this.#strays.delete(photoId);
         });
-      }),
-    );
-    return errors.find((error) => error !== null) ?? null;
+        this.#strays.set(photoId, request);
+        return request;
+      });
+    const results = await Promise.all(pending);
+    const errors = results.filter((result): result is UploadErrorCode => {
+      return result !== null && result !== 'deleted';
+    });
+    return { error: errors[0] ?? null, deleted: results.filter((r) => r === 'deleted').length };
   }
 
   /** Makes the server hold exactly `photos`: deletes what is stale, then uploads what is missing. */
@@ -122,6 +143,9 @@ export class ServerPool {
     photos: readonly PoolPhoto[],
     { transport, onProgress, isCancelled = never }: SyncOptions,
   ): Promise<SyncResult> {
+    this.#synced = true;
+    // A stray still being deleted counts towards the server's photo limit.
+    await Promise.all(this.#strays.values());
     const wanted = new Map(photos.map((photo) => [photo.id, photo.planted]));
     // The planted flag of an uploaded photo cannot be changed, so a photo whose flag changed is
     // deleted and uploaded again.
@@ -188,6 +212,7 @@ export class ServerPool {
       // Already gone is as good as deleted.
       if (code !== 'photo_not_found') return code;
     }
+    this.#gone.add(stored.photoId);
     this.#stored.delete(id);
     return null;
   }

@@ -172,12 +172,13 @@ describe('ServerPool', () => {
       await sync(photos.slice(0, 2));
       const stray = store(new Blob(['stray']), false).photo;
 
-      const error = await pool.reconcile(
+      const { error, deleted } = await pool.reconcile(
         [...[...server].map(([photoId, e]) => ({ photoId, planted: e.planted }))],
         transport,
       );
 
       expect(error).toBeNull();
+      expect(deleted).toBe(1);
       expect(remove.mock.calls.map(([id]) => id)).toEqual([stray.photoId]);
       expect(server.size).toBe(2);
     });
@@ -199,16 +200,52 @@ describe('ServerPool', () => {
       expect(server.size).toBe(1);
     });
 
-    it('treats a photo that is already gone as deleted and reports other errors', async () => {
-      const { remove, pool, transport } = setup();
+    it('does not retry a photo that is already gone and reports other errors', async () => {
+      const { remove, pool, transport, sync } = setup();
+      await sync([]);
       remove.mockImplementation((photoId) =>
         Promise.reject(new UploadError(photoId === 'a' ? 'photo_not_found' : 'internal_error')),
       );
 
-      expect(await pool.reconcile([{ photoId: 'a', planted: false }], transport)).toBeNull();
-      expect(await pool.reconcile([{ photoId: 'b', planted: false }], transport)).toBe(
+      expect(await pool.reconcile([{ photoId: 'a', planted: false }], transport)).toEqual({
+        error: null,
+        deleted: 0,
+      });
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect((await pool.reconcile([{ photoId: 'b', planted: false }], transport)).error).toBe(
         'internal_error',
       );
+    });
+
+    it('deletes nothing before the pool has synced, as after a reload', async () => {
+      const { remove, pool, transport } = setup();
+
+      const result = await pool.reconcile([{ photoId: 'old', planted: false }], transport);
+
+      expect(result).toEqual({ error: null, deleted: 0 });
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('waits for a stray delete under way before it uploads', async () => {
+      const { remove, upload, photos, pool, transport, sync } = setup();
+      await sync([]);
+      let finish = () => {};
+      remove.mockImplementation(
+        (photoId) =>
+          new Promise((resolve) => {
+            finish = () => resolve({ deletedPhotoId: photoId, photoCount: 0 });
+          }),
+      );
+      const reconciling = pool.reconcile([{ photoId: 'stray', planted: false }], transport);
+      await tick();
+
+      const syncing = sync(photos.slice(0, 2));
+      await tick();
+      expect(upload).not.toHaveBeenCalled();
+      finish();
+      await Promise.all([reconciling, syncing]);
+
+      expect(upload).toHaveBeenCalledTimes(2);
     });
   });
 });

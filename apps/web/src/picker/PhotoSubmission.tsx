@@ -19,6 +19,10 @@ export interface PhotoSubmissionProps {
    * The player's own photos as the server lists them (`RoomSnapshot.you.photos`). Photos listed
    * here that this component did not upload successfully, such as the stray copy of a retried
    * upload, are deleted. The screen that mounts this (#39) passes it from the room snapshot.
+   *
+   * Nothing is deleted until this instance has uploaded something itself, so mounting it after a
+   * reload, or hidden in the middle of a game (where deletes would fail with `wrong_phase`), never
+   * touches the photos already on the server.
    */
   serverPhotos?: readonly OwnPhoto[];
   settings?: Partial<PickerSettings>;
@@ -29,6 +33,11 @@ export interface PhotoSubmissionProps {
 /**
  * The whole photo selection: picker, upload and ready state. The picker stays mounted in every state
  * and knows what is on the server, so hide this component rather than unmounting it.
+ *
+ * The component keeps its state for as long as it is mounted. `host_play_again` wipes the player's
+ * photos on the server (`you.photos` becomes empty) and resets their ready flag, but this component
+ * cannot see that, so the screen that mounts it (#39) must remount it, for example with a new `key`,
+ * whenever the room returns to the lobby.
  */
 export function PhotoSubmission({
   transport,
@@ -67,7 +76,7 @@ export function PhotoSubmission({
 
       {deleteError !== null && (
         <p role="alert" className="fr-picker__error">
-          {copy.deleteFailed(UPLOAD_ERROR_MESSAGES[deleteError])}
+          {copy.deleteFailed[deleteError.kind](UPLOAD_ERROR_MESSAGES[deleteError.code])}
         </p>
       )}
 

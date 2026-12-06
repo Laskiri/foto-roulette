@@ -53,6 +53,20 @@ describe('createFetchTransport', () => {
     expect(url.pathname).toBe('/api/rooms/ABCD/photos/abc');
   });
 
+  it('ignores a trailing slash of the base URL', async () => {
+    const send = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(uploaded))));
+    const transport = createFetchTransport({
+      roomCode: 'ABCD',
+      playerToken: token,
+      baseUrl: 'https://example.test/',
+      fetch: send,
+    });
+
+    await transport.upload(new Blob(['x']), { planted: false });
+
+    expect(send.mock.calls[0]![0]).toBe('https://example.test/api/rooms/ABCD/photos?planted=false');
+  });
+
   it('prefixes the base URL and uses the global fetch by default', async () => {
     const send = vi.fn(() => Promise.resolve(new Response(JSON.stringify(uploaded))));
     vi.stubGlobal('fetch', send);

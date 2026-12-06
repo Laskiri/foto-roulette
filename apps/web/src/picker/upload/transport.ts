@@ -55,7 +55,7 @@ export function createFetchTransport({
   baseUrl = '',
   fetch: send = (input, init) => globalThis.fetch(input, init),
 }: FetchTransportOptions): UploadTransport {
-  const photos = `${baseUrl}/api/rooms/${encodeURIComponent(roomCode)}/photos`;
+  const photos = `${baseUrl.replace(/\/+$/, '')}/api/rooms/${encodeURIComponent(roomCode)}/photos`;
 
   async function request<T>(url: string, init: RequestInit, schema: ResponseSchema<T>) {
     let response: Response;

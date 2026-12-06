@@ -190,25 +190,116 @@ describe('uploading', () => {
     expect(onReady).toHaveBeenCalledWith(true);
   });
 
-  it('deletes the stray copy of a retried upload once the server lists it', async () => {
+  /** Mimics the server of #69: every successful delete marks the player as not ready. */
+  function trackServerReady(onReady: ReturnType<typeof vi.fn<(ready: boolean) => void>>) {
+    const state = { ready: false, deletes: 0 };
+    onReady.mockImplementation((value) => {
+      state.ready = value;
+    });
+    const original = mock.remove.getMockImplementation()!;
+    mock.remove.mockImplementation(async (photoId) => {
+      const response = await original(photoId);
+      state.ready = false;
+      state.deletes += 1;
+      return response;
+    });
+    return state;
+  }
+  const listed = () =>
+    [...mock.server].map(([photoId, entry]) => ({ photoId, planted: entry.planted }));
+  const loseFirstResponse = () =>
     mock.upload.mockImplementationOnce((blob, { planted }) => {
       mock.store(blob, planted);
       return Promise.reject(new UploadError('network'));
     });
-    const { change } = await setup();
+
+  it('deletes the stray copy of a retried upload and stays ready on the server', async () => {
+    loseFirstResponse();
+    const onReady = vi.fn<(ready: boolean) => void>();
+    const server = trackServerReady(onReady);
+    const { change } = await setup(6, { onReady });
     await ready();
     expect(mock.server.size).toBe(7);
 
-    change({
-      serverPhotos: [...mock.server].map(([photoId, entry]) => ({
-        photoId,
-        planted: entry.planted,
-      })),
-    });
+    change({ serverPhotos: listed() });
     await flush();
 
     expect(mock.server.size).toBe(6);
-    expect(serverNames()).toHaveLength(6);
+    expect(server.deletes).toBe(1);
+    expect(server.ready).toBe(true);
+    expect(screen.getByText('Du er klar!')).toBeTruthy();
+  });
+
+  it('sends ready again when a stray delete finishes after continuing anyway', async () => {
+    const onReady = vi.fn<(ready: boolean) => void>();
+    const server = trackServerReady(onReady);
+    failUploads(['photo-2.jpg'], 'photo_too_large');
+    const { change } = await setup(6, { onReady });
+    await ready();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    const stray = mock.store(new Blob(['stray']), false).photo;
+    const original = mock.remove.getMockImplementation()!;
+    let finish = () => {};
+    mock.remove.mockImplementation(
+      (photoId) =>
+        new Promise((resolve) => {
+          finish = () => void original(photoId).then(resolve);
+        }),
+    );
+
+    change({ serverPhotos: [...listed(), stray] });
+    await flush();
+    await click('Fortsæt med 5 billeder');
+    expect(server.ready).toBe(true);
+    finish();
+    await flush();
+
+    expect(server.ready).toBe(true);
+    expect(onReady.mock.calls.at(-1)).toEqual([true]);
+    expect(server.deletes).toBe(1);
+  });
+
+  it('keeps a retry under the photo limit while a stray delete is in flight', async () => {
+    failUploads(['photo-2.jpg']);
+    const { change } = await setup(6);
+    await ready();
+    const stray = mock.store(new Blob(['stray']), false).photo;
+    const original = mock.remove.getMockImplementation()!;
+    let finish = () => {};
+    mock.remove.mockImplementation(
+      (photoId) =>
+        new Promise((resolve) => {
+          finish = () => void original(photoId).then(resolve);
+        }),
+    );
+    mock.upload.mockImplementation((blob, { planted }) => {
+      expect(mock.server.has(stray.photoId)).toBe(false);
+      return Promise.resolve(mock.store(blob, planted));
+    });
+    change({ serverPhotos: [...listed(), stray] });
+    await flush();
+
+    const before = mock.upload.mock.calls.length;
+    fireEvent.click(button('🔁 Prøv igen'));
+    await flush();
+    expect(mock.upload).toHaveBeenCalledTimes(before);
+    finish();
+    await flush();
+    expect(mock.upload).toHaveBeenCalledTimes(before + 1);
+
+    expect(screen.getByText('Du er klar!')).toBeTruthy();
+    expect(mock.server.size).toBe(6);
+  });
+
+  it('never deletes the photos listed when it was mounted before uploading anything', async () => {
+    const old = mock.store(new Blob(['old']), false).photo;
+
+    const { change } = await setup(6, { serverPhotos: [old] });
+    change({ serverPhotos: [old] });
+    await flush();
+
+    expect(mock.remove).not.toHaveBeenCalled();
+    expect(mock.server.size).toBe(1);
   });
 
   it.each([...HttpErrorCodeSchema.options, 'network', 'invalid_response'] as const)(
@@ -237,6 +328,15 @@ describe('uploading', () => {
 
     expect(screen.getByText('Du er klar!')).toBeTruthy();
     expect(onReady.mock.calls).toEqual([[true]]);
+  });
+
+  it('says "billede" when exactly one photo was uploaded', async () => {
+    failUploads(['photo-1.jpg', 'photo-2.jpg', 'photo-3.jpg', 'photo-4.jpg', 'photo-5.jpg']);
+    await setup();
+
+    await ready();
+
+    expect(screen.getByText(/Kun 1 billede er uploadet\./)).toBeTruthy();
   });
 
   it('does not let the player continue below the minimum, only retry what failed', async () => {
