@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { installShutdownHandlers } from './shutdown.js';
 
 const DEFAULT_PORT = 3000;
 
@@ -9,5 +10,7 @@ function parsePort(value: string | undefined): number {
 }
 
 const app = await buildApp({ logger: true });
+
+installShutdownHandlers(app);
 
 await app.listen({ host: '0.0.0.0', port: parsePort(process.env['PORT']) });

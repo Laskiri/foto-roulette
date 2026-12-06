@@ -22,6 +22,50 @@ npm ci
 npm test
 ```
 
+## Run it for a party
+
+The server runs as one process. It serves the built web app, the API and `/ws` on the same port
+(`PORT`, default 3000). `GET /healthz` reports that the process is up.
+
+### Local
+
+```sh
+npm ci
+npm run build
+npm start -w @foto-roulette/server
+```
+
+Open `http://localhost:3000`. Players on the same Wi-Fi can use `http://<your-computer-ip>:3000`.
+
+### Docker
+
+Requires Docker. The image runs as a non-root user with production dependencies only.
+
+```sh
+docker build -t foto-roulette .
+docker run --rm -p 3000:3000 foto-roulette
+curl http://localhost:3000/healthz
+```
+
+To use another port, set `PORT` and publish it, for example `-e PORT=8080 -p 8080:8080`. The image
+has no volumes: photos and rooms live in RAM only, so stopping the container ends the party.
+
+### Public URL over mobile data
+
+Players on mobile data need a public HTTPS URL. `scripts/tunnel.sh` gives you one with a
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/),
+which needs no account:
+
+1. Install [`cloudflared`](https://github.com/cloudflare/cloudflared/releases)
+   (macOS: `brew install cloudflared`).
+2. Build the app once with `npm ci` and `npm run build`.
+3. Run `scripts/tunnel.sh` (or `PORT=8080 scripts/tunnel.sh`).
+
+The script reuses a server that already answers on `PORT`. Otherwise it starts the built server and
+stops it again when the tunnel closes. It prints the `https://*.trycloudflare.com` address for
+players to open. The address changes on every run, and quick tunnels are for parties, not for
+production. Keep the terminal open while people play.
+
 ## Scripts
 
 Run from the repository root.
