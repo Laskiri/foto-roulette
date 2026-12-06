@@ -1,0 +1,168 @@
+/* Hovedmenu. Colours, radii and spacing come from the theme custom properties only. */
+
+.menu {
+  gap: var(--space-lg);
+}
+
+.menu-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xl) var(--space-lg);
+  border-radius: var(--radius-card);
+  background: var(--gradient-primary);
+  box-shadow: var(--shadow-glow);
+  text-align: center;
+}
+
+.menu-logo {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 900;
+  color: var(--color-on-primary);
+  text-shadow: 0 2px 0 var(--color-canvas);
+}
+
+.menu-tagline {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-on-primary);
+}
+
+.menu-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: 0;
+}
+
+.menu-identity,
+.menu-create,
+.menu-join {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.menu-section-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.menu-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.menu-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.menu-field input {
+  min-height: var(--tap-target);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+}
+
+.menu-field input:focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: 2px;
+}
+
+.menu-field input[aria-invalid='true'] {
+  border-color: var(--color-primary);
+}
+
+.menu-field input.menu-code-input {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-highlight);
+}
+
+.menu-emojis {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.menu-emojis legend {
+  margin-bottom: var(--space-xs);
+  padding: 0;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.menu-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(var(--tap-target), 1fr));
+  gap: var(--space-xs);
+}
+
+.menu-emoji {
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.menu-emoji[aria-pressed='true'] {
+  border-color: var(--color-highlight);
+  background: var(--color-highlight-soft);
+}
+
+.menu-emoji:focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: 2px;
+}
+
+.menu-divider {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  color: var(--color-text-muted);
+}
+
+.menu-error {
+  margin: 0;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.menu-status {
+  min-height: 1.2em;
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.menu-trust {
+  margin: auto 0 0;
+  align-self: center;
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  text-align: center;
+}
