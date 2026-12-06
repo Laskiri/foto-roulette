@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RoomSnapshotSchema, type RoomSnapshot, type ScoreboardEntry } from '@foto-roulette/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../../app/session';
 import { mockSnapshot, type MockViewer } from '../../mocks/fixtures';
@@ -71,6 +71,17 @@ describe('ranking', () => {
     expect(screen.getAllByRole('img', { name: '2 i træk' })).toHaveLength(2);
     expect(rows()[0]!.textContent).toContain('🔥 2x');
     expect(rows()[2]!.querySelector('.streak-pill')).toBeNull();
+  });
+
+  it('shows no streak pill for a single correct answer', () => {
+    renderScoreboard(
+      snapshotWith('host', (entries) =>
+        entries.map((entry) => (entry.playerId === 'p1' ? { ...entry, streak: 1 } : entry)),
+      ),
+    );
+
+    expect(rows()[0]!.querySelector('.streak-pill')).toBeNull();
+    expect(screen.queryByRole('img', { name: '1 i træk' })).toBeNull();
   });
 
   it('shows rank changes from the previous ranking', () => {
@@ -167,6 +178,47 @@ describe('host bar', () => {
   });
 });
 
+describe('countdown', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts from fresh server time when a pause ends', () => {
+    const start = 1_000_000;
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(start);
+    const session = createMockSession('SCOREBOARD');
+    const { rerender } = renderScoreboard(snapshotWith('host'), session);
+    expect(screen.getByText('Næste runde om 6 s')).toBeTruthy();
+
+    // Paused: no countdown, and time passes.
+    const paused = (at: number | null) => (
+      <SessionContext.Provider value={session}>
+        <Scoreboard
+          snapshot={snapshotWith('host', undefined, {
+            autoAdvance: { paused: at === null, autoAdvanceAt: at },
+          })}
+        />
+      </SessionContext.Provider>
+    );
+    rerender(paused(null));
+    expect(screen.getByText('På pause')).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    // Resumed with a fresh deadline of six seconds from now. The countdown must read 6 at once,
+    // not the 16 a clock frozen at the pause would show.
+    rerender(paused(start + 10_000 + 6_000));
+    expect(screen.getByText('Næste runde om 6 s')).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByText('Næste runde om 5 s')).toBeTruthy();
+  });
+});
+
 describe('rank animation', () => {
   const swapped = (entries: ScoreboardEntry[]) =>
     entries.map((entry) => {
@@ -239,6 +291,39 @@ describe('rank animation', () => {
         <Scoreboard snapshot={snapshotWith('host', swapped)} />
       </SessionContext.Provider>,
     );
+
+    expect(animate).not.toHaveBeenCalled();
+    expect(rows()[0]!.textContent).toContain('Mads');
+  });
+
+  it('glides a row from its previous place when the scoreboard mounts', () => {
+    renderScoreboard(snapshotWith('host', swapped));
+
+    expect(animate).toHaveBeenCalledTimes(2);
+    const keyframes = animate.mock.calls.map((call) => call[0] as { transform: string }[]);
+    expect(keyframes).toContainEqual([
+      { transform: 'translateY(-100px)' },
+      { transform: 'translateY(0)' },
+    ]);
+    expect(keyframes).toContainEqual([
+      { transform: 'translateY(100px)' },
+      { transform: 'translateY(0)' },
+    ]);
+  });
+
+  it('does not glide on mount in the first round, without a previous ranking', () => {
+    renderScoreboard(
+      snapshotWith('host', (entries) =>
+        entries.map((entry) => ({ ...entry, rank: 1, previousRank: null })),
+      ),
+    );
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('does not glide on mount under prefers-reduced-motion', () => {
+    reducedMotion = true;
+    renderScoreboard(snapshotWith('host', swapped));
 
     expect(animate).not.toHaveBeenCalled();
     expect(rows()[0]!.textContent).toContain('Mads');

@@ -58,7 +58,9 @@
 .score-name {
   overflow-wrap: anywhere;
   font-weight: 800;
-  color: var(--player-fill);
+  /* Names stay in body text colour for contrast. The player colour is on the accent border and the
+     avatar. */
+  color: var(--color-text);
 }
 
 .streak-pill {

@@ -10,39 +10,66 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
+/** A row in the ranking. `previousRank` is `null` in the first round. */
+export interface RankedRow {
+  playerId: string;
+  rank: number;
+  previousRank: number | null;
+}
+
 /**
- * Glides rows to their new places after the order changes. Each row registers with
- * `register(key)`, and the change is played as a CSS transform through the Web Animations API.
- * Nothing moves under `prefers-reduced-motion`: the rows just jump.
+ * Glides rows to their new places with a CSS transform, played through the Web Animations API.
+ *
+ * - A row that was already on screen starts from its old place when the order changes (a live
+ *   reorder).
+ * - A row that has just mounted starts from the slot of its `previousRank`, so the round's movement
+ *   shows when the scoreboard appears. The scoreboard mounts fresh each round.
+ *
+ * Rows register with `register(playerId)` as a ref and must be passed in rank order. Nothing moves
+ * under `prefers-reduced-motion`: the rows just jump.
  */
-export function useRankAnimation(keys: readonly string[]) {
-  const rows = useRef(new Map<string, HTMLElement>());
+export function useRankAnimation(rows: readonly RankedRow[]) {
+  const elements = useRef(new Map<string, HTMLElement>());
   const tops = useRef(new Map<string, number>());
-  const order = keys.join('\n');
 
   useLayoutEffect(() => {
+    // Rows are rendered in rank order, so the element at index i fills slot i + 1.
+    const ordered = rows.flatMap((row) => elements.current.get(row.playerId) ?? []);
+    const slotTop = (rank: number) => ordered[rank - 1]?.offsetTop;
+
     const nextTops = new Map<string, number>();
-    for (const [key, row] of rows.current) nextTops.set(key, row.offsetTop);
+    for (const row of rows) {
+      const el = elements.current.get(row.playerId);
+      if (el) nextTops.set(row.playerId, el.offsetTop);
+    }
 
     if (!prefersReducedMotion()) {
-      for (const [key, row] of rows.current) {
-        const before = tops.current.get(key);
-        const after = nextTops.get(key);
-        if (before === undefined || after === undefined || before === after) continue;
-        if (typeof row.animate !== 'function') continue;
+      for (const row of rows) {
+        const el = elements.current.get(row.playerId);
+        const after = nextTops.get(row.playerId);
+        if (!el || after === undefined || typeof el.animate !== 'function') continue;
+
+        let before: number | undefined;
+        if (tops.current.has(row.playerId)) {
+          before = tops.current.get(row.playerId);
+        } else if (row.previousRank !== null && row.previousRank !== row.rank) {
+          before = slotTop(row.previousRank);
+        }
+        if (before === undefined || before === after) continue;
+
         // Start where the row was, then let it travel to its new place.
-        row.animate(
+        el.animate(
           [{ transform: `translateY(${before - after}px)` }, { transform: 'translateY(0)' }],
           { duration: RANK_MOVE_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
         );
       }
     }
     tops.current = nextTops;
-  }, [order]);
+  }, [rows]);
 
-  const register = (key: string) => (row: HTMLElement | null) => {
-    if (row) rows.current.set(key, row);
-    else rows.current.delete(key);
+  const register = (playerId: string) => (el: HTMLElement | null) => {
+    if (el) elements.current.set(playerId, el);
+    else elements.current.delete(playerId);
   };
 
   return { register };

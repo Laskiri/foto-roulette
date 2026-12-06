@@ -8,15 +8,16 @@ import { formatPoints, rankChange, secondsUntil, sortByRank } from './ranking';
 import { useRankAnimation } from './useRankAnimation';
 import './Scoreboard.css';
 
+/** Streaks start at two correct answers in a row, as in scoring. */
+export const STREAK_PILL_MIN = 2;
+
 /** Resultattavle, shown after each round until the next one starts. */
 export function Scoreboard({ snapshot }: ScreenProps) {
   const session = useSession();
   const { serverOffsetMs } = useRoomState();
   const scoreboard = snapshot.scoreboard;
-  const autoAdvanceAt = scoreboard?.autoAdvance.autoAdvanceAt ?? null;
-  const now = useServerNow(serverOffsetMs, autoAdvanceAt !== null);
   const rows = useMemo(() => sortByRank(scoreboard?.entries ?? []), [scoreboard]);
-  const { register } = useRankAnimation(rows.map((entry) => entry.playerId));
+  const { register } = useRankAnimation(rows);
 
   if (!scoreboard) {
     return (
@@ -29,6 +30,7 @@ export function Scoreboard({ snapshot }: ScreenProps) {
   const isHost =
     snapshot.hostControls ||
     snapshot.players.some((player) => player.isHost && player.id === snapshot.you?.playerId);
+  const autoAdvanceAt = scoreboard.autoAdvance.autoAdvanceAt;
 
   return (
     <Screen title="Resultattavle">
@@ -50,8 +52,8 @@ export function Scoreboard({ snapshot }: ScreenProps) {
       </ol>
       {isHost && (
         <HostBar
-          paused={autoAdvanceAt === null}
-          secondsLeft={autoAdvanceAt === null ? null : secondsUntil(autoAdvanceAt, now)}
+          autoAdvanceAt={autoAdvanceAt}
+          serverOffsetMs={serverOffsetMs}
           onPause={() => session.send({ type: 'host_pause' })}
           onResume={() => session.send({ type: 'host_resume' })}
           onNext={() => session.send({ type: 'host_next' })}
@@ -59,17 +61,6 @@ export function Scoreboard({ snapshot }: ScreenProps) {
       )}
     </Screen>
   );
-}
-
-/** Server time, ticking four times a second. Only ticks while a countdown runs. */
-function useServerNow(serverOffsetMs: number, running: boolean): number {
-  const [now, setNow] = useState(() => Date.now() + serverOffsetMs);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setNow(Date.now() + serverOffsetMs), 250);
-    return () => clearInterval(timer);
-  }, [running, serverOffsetMs]);
-  return now;
 }
 
 function ScoreRow({
@@ -90,7 +81,7 @@ function ScoreRow({
       </span>
       <span className="score-who">
         <span className="score-name">{player.name}</span>
-        {entry.streak > 0 && (
+        {entry.streak >= STREAK_PILL_MIN && (
           <span className="streak-pill" role="img" aria-label={`${entry.streak} i træk`}>
             🔥 {entry.streak}x
           </span>
@@ -129,27 +120,29 @@ function RankArrow({ change }: { change: number | null }) {
 }
 
 function HostBar({
-  paused,
-  secondsLeft,
+  autoAdvanceAt,
+  serverOffsetMs,
   onPause,
   onResume,
   onNext,
 }: {
-  paused: boolean;
-  /** `null` when there is no countdown, which is exactly when paused. */
-  secondsLeft: number | null;
+  /** `null` exactly when paused. */
+  autoAdvanceAt: number | null;
+  serverOffsetMs: number;
   onPause: () => void;
   onResume: () => void;
   onNext: () => void;
 }) {
-  const status = paused
-    ? 'På pause'
-    : secondsLeft === null
-      ? ''
-      : `Næste runde om ${secondsLeft} s`;
+  const paused = autoAdvanceAt === null;
   return (
     <section className="host-bar" aria-label="Værtens knapper">
-      <p className="host-status">{status}</p>
+      <p className="host-status">
+        {autoAdvanceAt === null ? (
+          'På pause'
+        ) : (
+          <Countdown until={autoAdvanceAt} serverOffsetMs={serverOffsetMs} />
+        )}
+      </p>
       <div className="host-buttons">
         {paused ? (
           <Button variant="highlight" onClick={onResume}>
@@ -166,4 +159,17 @@ function HostBar({
       </div>
     </section>
   );
+}
+
+/**
+ * "Næste runde om N s" until `until` (server time). Mounted only while a countdown runs, so every
+ * resume starts from a fresh clock reading instead of the one from before the pause.
+ */
+function Countdown({ until, serverOffsetMs }: { until: number; serverOffsetMs: number }) {
+  const [now, setNow] = useState(() => Date.now() + serverOffsetMs);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now() + serverOffsetMs), 250);
+    return () => clearInterval(timer);
+  }, [serverOffsetMs]);
+  return <>Næste runde om {secondsUntil(until, now)} s</>;
 }
