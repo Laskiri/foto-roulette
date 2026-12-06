@@ -74,26 +74,32 @@ export function usePhotoPicker(
   const processPending = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
-    let pending = stateRef.current.drawn.filter(isPending);
-    while (mounted.current && pending.length > 0) {
-      setProgress({ completed: 0, failed: 0, total: pending.length });
-      const results = await sanitizeMany(
-        pending.map((photo) => photo.file),
-        { concurrency: MAX_CONCURRENT_DECODES, onProgress: setProgress },
-      );
-      if (!mounted.current) break;
-      const batch = pending;
-      apply({
-        type: 'sanitized',
-        outcomes: results.flatMap((result, i) => {
-          const photo = batch[i];
-          return photo ? [{ id: photo.id, result }] : [];
-        }),
-      });
-      pending = stateRef.current.drawn.filter(isPending);
+    const report = (next: SanitizeProgress | null) => {
+      if (mounted.current) setProgress(next);
+    };
+    try {
+      let pending = stateRef.current.drawn.filter(isPending);
+      while (mounted.current && pending.length > 0) {
+        report({ completed: 0, failed: 0, total: pending.length });
+        const results = await sanitizeMany(
+          pending.map((photo) => photo.file),
+          { concurrency: MAX_CONCURRENT_DECODES, onProgress: report },
+        );
+        if (!mounted.current) break;
+        const batch = pending;
+        apply({
+          type: 'sanitized',
+          outcomes: results.flatMap((result, i) => {
+            const photo = batch[i];
+            return photo ? [{ id: photo.id, result }] : [];
+          }),
+        });
+        pending = stateRef.current.drawn.filter(isPending);
+      }
+    } finally {
+      busy.current = false;
+      report(null);
     }
-    busy.current = false;
-    setProgress(null);
   }, [apply]);
 
   const dispatch = useCallback(

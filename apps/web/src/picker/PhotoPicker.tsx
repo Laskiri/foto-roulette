@@ -3,6 +3,7 @@ import { pickerCopy as copy } from './copy';
 import './PhotoPicker.css';
 import { PhotoThumbnail } from './PhotoThumbnail';
 import {
+  acceptedCount,
   isBatchExhausted,
   isPending,
   isReady,
@@ -41,8 +42,8 @@ export function PhotoPicker({
   const { state, progress, dispatch } = usePhotoPicker(config, onChange);
   const input = useRef<HTMLInputElement>(null);
 
-  const hasBatch = state.knownFiles.size > 0;
-  const batchFull = state.knownFiles.size >= maxPick;
+  const hasBatch = acceptedCount(state) > 0;
+  const batchFull = acceptedCount(state) >= maxPick;
   const processing = state.drawn.some(isPending);
   const locked = disabled || processing;
   const readyCount = state.drawn.filter(isReady).length;
@@ -54,6 +55,8 @@ export function PhotoPicker({
     const files = Array.from(event.target.files ?? []);
     // Clearing the input releases its file list and lets the same photos be picked again.
     event.target.value = '';
+    // The picker may have been frozen while the native file dialog was open.
+    if (locked || batchFull) return;
     dispatch({ type: 'add', files });
   };
   const openFileDialog = () => input.current?.click();

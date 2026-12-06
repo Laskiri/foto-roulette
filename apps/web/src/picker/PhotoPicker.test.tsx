@@ -282,6 +282,17 @@ describe('PhotoPicker', () => {
     expect(buttons.every((button) => button.disabled)).toBe(true);
   });
 
+  it('ignores a selection that arrives after the picker was frozen', async () => {
+    const { rerender, onChange } = setup();
+    await pick(files(10));
+
+    rerender(<PhotoPicker rng={seededRng()} onChange={onChange} disabled />);
+    await pick(files(10, 'more'));
+
+    expect(sanitizedNames()).toHaveLength(10);
+    expect(thumbnails()).toHaveLength(10);
+  });
+
   it('revokes every URL on unmount', async () => {
     const { unmount } = setup();
     await pick(files(20));
