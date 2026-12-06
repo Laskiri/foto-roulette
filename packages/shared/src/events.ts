@@ -3,6 +3,13 @@
 // All timestamps are server time in milliseconds since the Unix epoch. Client events reject
 // unknown keys; server events strip them.
 import { z } from 'zod';
+
+/**
+ * URL path of the WebSocket endpoint. The server must mount the upgrade handler here, and the client
+ * must connect to this path. Both sides import this constant so they cannot drift apart.
+ */
+export const WS_PATH = '/ws';
+
 import { OwnPhotoSchema } from './http.js';
 import { AvatarEmojiSchema } from './identity.js';
 import {
@@ -130,6 +137,29 @@ export type HostPlayAgainEvent = z.infer<typeof HostPlayAgainEventSchema>;
 export const HostDeleteRoomEventSchema = z.strictObject({ type: z.literal('host_delete_room') });
 export type HostDeleteRoomEvent = z.infer<typeof HostDeleteRoomEventSchema>;
 
+/**
+ * A player leaves the room on purpose. The server implements the effect later.
+ *
+ * - In `LOBBY` the player is removed from the room, and their uploaded photos are deleted.
+ * - Outside `LOBBY` the player is marked disconnected instead, and their player token is
+ *   invalidated, so they cannot `reconnect` with it.
+ *
+ * Only players send this. A TV has no player to leave and closes its socket instead.
+ */
+export const LeaveRoomEventSchema = z.strictObject({ type: z.literal('leave_room') });
+export type LeaveRoomEvent = z.infer<typeof LeaveRoomEventSchema>;
+
+/**
+ * Heartbeat, sent by every client. The client pings every 15 s and treats 2 missed pongs as a dead
+ * connection, so it reconnects. `nonce` is a short string the client chooses; the server echoes it
+ * back unchanged in `pong`.
+ */
+export const PingEventSchema = z.strictObject({
+  type: z.literal('ping'),
+  nonce: z.string().min(1).max(32),
+});
+export type PingEvent = z.infer<typeof PingEventSchema>;
+
 export const ClientEventSchema = z.discriminatedUnion('type', [
   CreateRoomEventSchema,
   JoinRoomEventSchema,
@@ -145,6 +175,8 @@ export const ClientEventSchema = z.discriminatedUnion('type', [
   HostNextEventSchema,
   HostPlayAgainEventSchema,
   HostDeleteRoomEventSchema,
+  LeaveRoomEventSchema,
+  PingEventSchema,
 ]);
 export type ClientEvent = z.infer<typeof ClientEventSchema>;
 export type ClientEventType = ClientEvent['type'];
@@ -374,12 +406,17 @@ export const RoundPrepareEventSchema = z.object({
 });
 export type RoundPrepareEvent = z.infer<typeof RoundPrepareEventSchema>;
 
-/** Enters ROUND_ACTIVE and starts the answer timer. */
+/**
+ * Enters ROUND_ACTIVE and starts the answer timer. `eligibleCount` has the same meaning as on
+ * `guess_progress`: connected guessers, excluding the photo's owner. It starts at 0 guesses, so a
+ * client can show "0 / N" straight away.
+ */
 export const RoundActiveEventSchema = z.object({
   type: z.literal('round_active'),
   roundToken: RoundTokenSchema,
   roundStartTs: timestamp,
   roundEndTs: timestamp,
+  eligibleCount,
 });
 export type RoundActiveEvent = z.infer<typeof RoundActiveEventSchema>;
 
@@ -443,9 +480,15 @@ export const ErrorCodeSchema = z.enum([
   'not_host',
   'wrong_phase',
   'player_not_found',
+  /** The host tried to kick a player who is still connected. Only disconnected players can be kicked. */
+  'player_still_connected',
   'not_enough_players',
   'not_enough_photos',
   'kicked',
+  /** A socket that has not joined a room sent a room event. */
+  'not_joined',
+  /** A socket that already holds a seat sent `create_room` or `join_room` again. */
+  'already_joined',
   'internal_error',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
@@ -457,6 +500,13 @@ export const ServerErrorEventSchema = z.object({
   message: z.string(),
 });
 export type ServerErrorEvent = z.infer<typeof ServerErrorEventSchema>;
+
+/** Reply to `ping`. Echoes the `nonce` unchanged. See `PingEventSchema` for the heartbeat rules. */
+export const PongEventSchema = z.object({
+  type: z.literal('pong'),
+  nonce: z.string().min(1).max(32),
+});
+export type PongEvent = z.infer<typeof PongEventSchema>;
 
 export const ServerEventSchema = z.discriminatedUnion('type', [
   RoomJoinedEventSchema,
@@ -471,6 +521,7 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   FinalResultsEventSchema,
   RoomDeletedEventSchema,
   ServerErrorEventSchema,
+  PongEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 export type ServerEventType = ServerEvent['type'];
