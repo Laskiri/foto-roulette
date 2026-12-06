@@ -74,7 +74,9 @@ describe('createFetchTransport', () => {
   it.each(HttpErrorCodeSchema.options)('rejects with the server code %s', async (code) => {
     const { transport } = setup(400, { error: { code, message: 'for developers' } });
 
-    const error = await transport.upload(new Blob(['x']), { planted: false }).catch((e) => e);
+    const error: unknown = await transport
+      .upload(new Blob(['x']), { planted: false })
+      .catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(UploadError);
     expect(error).toMatchObject({ code, message: 'for developers' });

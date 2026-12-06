@@ -54,11 +54,8 @@ async function setup(count = 6, props: Partial<PhotoSubmissionProps> = {}) {
   const files = Array.from({ length: count }, (_, i) => new File(['x'], `photo-${i}.jpg`));
   fireEvent.change(screen.getByTestId('photo-input'), { target: { files } });
   await flush();
-  return {
-    onReady,
-    rerender: (extra: Partial<PhotoSubmissionProps>) => view.rerender(element(extra)),
-    ...view,
-  };
+  const change = (extra: Partial<PhotoSubmissionProps>) => view.rerender(element(extra));
+  return { onReady, change, unmount: view.unmount };
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
@@ -123,10 +120,10 @@ describe('planting', () => {
   });
 
   it('plants nothing once the host has turned plant mode off', async () => {
-    const { rerender } = await setup();
+    const { change } = await setup();
     await click('Plant et foto: billede 1');
 
-    rerender({ settings: { playSetSize: 6, plantMode: false } });
+    change({ settings: { playSetSize: 6, plantMode: false } });
     await ready();
 
     expect(mock.upload.mock.calls.every(([, options]) => !options.planted)).toBe(true);
