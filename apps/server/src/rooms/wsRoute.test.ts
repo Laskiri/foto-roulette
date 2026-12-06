@@ -22,8 +22,8 @@ async function listen(server: FastifyInstance): Promise<string> {
   return `${address.replace(/^http/, 'ws')}${WS_PATH}`;
 }
 
-async function connect() {
-  const socket = new WebSocket(url);
+async function connect(headers: Record<string, string> = {}) {
+  const socket = new WebSocket(url, { headers });
   const queue: ServerEvent[] = [];
   let wake = () => {};
   socket.addEventListener('message', (message) => {
@@ -111,6 +111,46 @@ describe(`WebSocket ${WS_PATH}`, () => {
 
     await app.close();
     await client.closed;
+
+    expect(pending).toBe(0);
+  });
+});
+
+describe('rate limiting', () => {
+  it('limits by CF-Connecting-IP behind a local proxy and keeps the socket open', async () => {
+    await app.close();
+    app = await buildApp({ rateLimit: { limits: { createPerIp: { max: 1, windowMs: 60_000 } } } });
+    url = await listen(app);
+    const create = async (ip: string) => {
+      const client = await connect({ 'CF-Connecting-IP': ip });
+      client.send({ type: 'create_room', name: 'Anna', emoji: '🦊' });
+      return { client, reply: await client.next() };
+    };
+
+    expect((await create('198.51.100.1')).reply).toMatchObject({ type: 'room_joined' });
+    const blocked = await create('198.51.100.1');
+    expect(blocked.reply).toMatchObject({ type: 'error', code: 'rate_limited' });
+    expect((await create('198.51.100.2')).reply).toMatchObject({ type: 'room_joined' });
+    expect(blocked.client.socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('cancels the prune timer when the server closes', async () => {
+    let pending = 0;
+    const clock: Clock = {
+      now: () => Date.now(),
+      schedule: () => {
+        pending += 1;
+        return () => (pending -= 1);
+      },
+    };
+    await app.close();
+    app = Fastify();
+    await app.register(websocket);
+    await app.register(roomRoutes, { rooms: new RoomManager(), rateLimit: { clock } });
+    await app.ready();
+    expect(pending).toBe(1);
+
+    await app.close();
 
     expect(pending).toBe(0);
   });

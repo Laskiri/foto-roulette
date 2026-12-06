@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { Clock } from './clock.js';
 import { createRoomCode } from './ids.js';
+import { RateLimiter } from './rate-limit.js';
 import type { Connection } from './room.js';
 import { RoomManager, type RoomManagerOptions } from './roomManager.js';
 import { createClientSession } from './session.js';
@@ -86,7 +87,14 @@ function setup(options: RoomManagerOptions = {}) {
 
   function client() {
     const connection = new FakeConnection();
-    const session = createClientSession(rooms, connection, (error) => internalErrors.push(error));
+    // A fresh limiter per client, as if each had its own address.
+    const limits = new RateLimiter({ clock: new FakeClock() }).forConnection('203.0.113.1');
+    const session = createClientSession(
+      rooms,
+      connection,
+      (error) => internalErrors.push(error),
+      limits,
+    );
     const send = (message: unknown) => session.receive(JSON.stringify(message));
     return { connection, session, send };
   }
