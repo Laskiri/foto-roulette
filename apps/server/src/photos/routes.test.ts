@@ -433,6 +433,8 @@ describe('streaming uploads over a socket', () => {
         'Transfer-Encoding: chunked\r\n\r\n',
     );
     const piece = Buffer.alloc(256 * 1024, 1);
+    // The answer comes at once; reading it first keeps a later reset from discarding it.
+    await vi.waitFor(() => expect(received).toContain('\r\n\r\n'));
     const MAX_CHUNKS = 400;
     let sent = 0;
     while (sent < MAX_CHUNKS && !socket.destroyed) {
