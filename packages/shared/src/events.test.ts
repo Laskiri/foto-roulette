@@ -102,6 +102,7 @@ const snapshot: RoomSnapshot = {
     guessedPlayerIds: ['p1'],
     eligibleCount: 1,
     yourGuess: 'p1',
+    youOwnPhoto: false,
   },
   reveal: null,
   scoreboard: null,
@@ -243,6 +244,14 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
       },
       {
         type: 'room_snapshot',
+        snapshot: { ...snapshot, round: { ...snapshot.round, youOwnPhoto: undefined } },
+      },
+      {
+        type: 'room_snapshot',
+        snapshot: { ...snapshot, round: { ...snapshot.round, youOwnPhoto: 'yes' } },
+      },
+      {
+        type: 'room_snapshot',
         snapshot: {
           ...snapshot,
           you: {
@@ -255,17 +264,53 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
     ],
   },
   round_prepare: {
-    valid: [{ type: 'round_prepare', roundNumber: 1, roundCount: 15, roundToken }],
-    invalid: [{ type: 'round_prepare', roundNumber: 0, roundCount: 15, roundToken }],
+    valid: [
+      { type: 'round_prepare', roundNumber: 1, roundCount: 15, roundToken, youOwnPhoto: true },
+      { type: 'round_prepare', roundNumber: 1, roundCount: 15, roundToken, youOwnPhoto: false },
+    ],
+    invalid: [
+      { type: 'round_prepare', roundNumber: 0, roundCount: 15, roundToken, youOwnPhoto: false },
+      { type: 'round_prepare', roundNumber: 1, roundCount: 15, roundToken },
+      { type: 'round_prepare', roundNumber: 1, roundCount: 15, roundToken, youOwnPhoto: 1 },
+    ],
   },
   round_active: {
     valid: [
-      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: 5 },
-      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: 0 },
+      {
+        type: 'round_active',
+        roundToken,
+        roundStartTs: 1000,
+        roundEndTs: 6000,
+        eligibleCount: 5,
+        youOwnPhoto: false,
+      },
+      {
+        type: 'round_active',
+        roundToken,
+        roundStartTs: 1000,
+        roundEndTs: 6000,
+        eligibleCount: 0,
+        youOwnPhoto: true,
+      },
     ],
     invalid: [
-      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000 },
-      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: -1 },
+      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: 0 },
+      {
+        type: 'round_active',
+        roundToken,
+        roundStartTs: 1000,
+        roundEndTs: 6000,
+        eligibleCount: -1,
+        youOwnPhoto: false,
+      },
+      {
+        type: 'round_active',
+        roundToken,
+        roundStartTs: 1000,
+        roundEndTs: 6000,
+        eligibleCount: 0,
+        youOwnPhoto: 'true',
+      },
     ],
   },
   pong: {
@@ -411,5 +456,59 @@ describe('unknown keys', () => {
   it('are stripped from server events', () => {
     const result = parseServerEvent({ type: 'room_deleted', reason: 'idle', extra: 1 });
     expect(result.data).toEqual({ type: 'room_deleted', reason: 'idle' });
+  });
+});
+
+describe('youOwnPhoto', () => {
+  const roundPrepare = {
+    type: 'round_prepare',
+    roundNumber: 1,
+    roundCount: 15,
+    roundToken,
+  } as const;
+  const roundActive = {
+    type: 'round_active',
+    roundToken,
+    roundStartTs: 1000,
+    roundEndTs: 6000,
+    eligibleCount: 3,
+  } as const;
+
+  /** Serialises and parses, as the socket does, so the value must survive the wire. */
+  function wireRoundTrip(event: unknown) {
+    return parseServerEvent(JSON.parse(JSON.stringify(event)));
+  }
+
+  it.each([true, false])('round-trips round_prepare with youOwnPhoto %s', (youOwnPhoto) => {
+    const result = wireRoundTrip({ ...roundPrepare, youOwnPhoto });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ ...roundPrepare, youOwnPhoto });
+  });
+
+  it.each([true, false])('round-trips round_active with youOwnPhoto %s', (youOwnPhoto) => {
+    const result = wireRoundTrip({ ...roundActive, youOwnPhoto });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ ...roundActive, youOwnPhoto });
+  });
+
+  it.each([true, false])('round-trips the snapshot round with youOwnPhoto %s', (youOwnPhoto) => {
+    const round = { ...snapshot.round!, youOwnPhoto };
+    const result = wireRoundTrip({ type: 'room_snapshot', snapshot: { ...snapshot, round } });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ type: 'room_snapshot', snapshot: { ...snapshot, round } });
+  });
+
+  it('is required, so a server cannot omit it and leave the client guessing', () => {
+    expect(parseServerEvent(roundPrepare).success).toBe(false);
+    expect(parseServerEvent(roundActive).success).toBe(false);
+  });
+
+  it('carries no owner id in round_prepare or round_active', () => {
+    const prepared = wireRoundTrip({ ...roundPrepare, youOwnPhoto: true });
+    const active = wireRoundTrip({ ...roundActive, youOwnPhoto: true });
+    expect(prepared.success).toBe(true);
+    expect(active.success).toBe(true);
+    expect(prepared.data).not.toHaveProperty('ownerPlayerId');
+    expect(active.data).not.toHaveProperty('ownerPlayerId');
   });
 });

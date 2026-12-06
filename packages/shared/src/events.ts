@@ -329,6 +329,12 @@ export const CurrentRoundSchema = z.object({
   eligibleCount,
   /** The recipient's own guess; `null` if none yet, and always `null` for TVs. */
   yourGuess: PlayerIdSchema.nullable(),
+  /**
+   * True when the round's photo belongs to the recipient. Computed per recipient: the server sends
+   * each socket its own value, and TV sockets always get `false`. No owner id is sent, so this never
+   * reveals the answer before the reveal.
+   */
+  youOwnPhoto: z.boolean(),
 });
 export type CurrentRound = z.infer<typeof CurrentRoundSchema>;
 
@@ -403,6 +409,12 @@ export const RoundPrepareEventSchema = z.object({
   roundNumber: positive,
   roundCount: positive,
   roundToken: RoundTokenSchema,
+  /**
+   * True when the round's photo belongs to the recipient. Computed per recipient: the server sends
+   * each socket its own value, and TV sockets always get `false`. No owner id is sent, so this never
+   * reveals the answer before the reveal.
+   */
+  youOwnPhoto: z.boolean(),
 });
 export type RoundPrepareEvent = z.infer<typeof RoundPrepareEventSchema>;
 
@@ -417,6 +429,12 @@ export const RoundActiveEventSchema = z.object({
   roundStartTs: timestamp,
   roundEndTs: timestamp,
   eligibleCount,
+  /**
+   * True when the round's photo belongs to the recipient. Computed per recipient: the server sends
+   * each socket its own value, and TV sockets always get `false`. No owner id is sent, so this never
+   * reveals the answer before the reveal.
+   */
+  youOwnPhoto: z.boolean(),
 });
 export type RoundActiveEvent = z.infer<typeof RoundActiveEventSchema>;
 

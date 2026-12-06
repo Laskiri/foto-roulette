@@ -63,6 +63,8 @@ export const HttpErrorCodeSchema = z.enum([
   'invalid_token',
   'forbidden',
   'room_not_found',
+  /** An unknown `/api` path. Photo routes keep `photo_not_found`. */
+  'not_found',
   'photo_not_found',
   'wrong_phase',
   'photo_too_large',
