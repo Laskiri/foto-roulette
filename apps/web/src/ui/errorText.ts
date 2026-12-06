@@ -14,6 +14,9 @@ const ERROR_TEXT: Record<RoomErrorCode, string> = {
   kicked: 'Du er blevet fjernet fra rummet.',
   internal_error: 'Serverfejl. Prøv igen om lidt.',
   connection_lost: 'Forbindelsen blev afbrudt. Prøv igen.',
+  player_still_connected: 'Spilleren er stadig med i rummet.',
+  not_joined: 'Du er ikke med i rummet endnu.',
+  already_joined: 'Du er allerede med i et rum.',
 };
 
 export function errorText(code: RoomErrorCode): string {

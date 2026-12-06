@@ -105,6 +105,7 @@ describe('roomReducer', () => {
       roundToken: MOCK_ROUND_TOKEN,
       roundStartTs: NOW,
       roundEndTs: NOW + 5000,
+      eligibleCount: 5,
     };
 
     expect(apply(before, { ...event, roundToken: otherToken })).toBe(before);

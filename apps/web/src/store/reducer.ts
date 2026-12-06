@@ -133,6 +133,7 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
                 ...snapshot.round,
                 roundStartTs: event.roundStartTs,
                 roundEndTs: event.roundEndTs,
+                eligibleCount: event.eligibleCount,
               },
             },
       );
@@ -228,6 +229,10 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
 
     case 'error':
       return { ...state, lastError: { code: event.code } };
+
+    // Heartbeat answer: keeps the socket alive and changes no room state.
+    case 'pong':
+      return state;
   }
 }
 
