@@ -150,9 +150,12 @@ export function redrawSize(state: PickerState, { settings }: PickerConfig): numb
   return Math.min(settings.playSetSize, state.drawn.length + state.undrawn.length);
 }
 
+/** Files ever accepted into the batch. Ids are handed out in order, one per accepted file. */
+export const acceptedCount = (state: PickerState) => state.nextId - 1;
+
 /** True once every photo of a non-empty batch has been shown. */
 export function isBatchExhausted(state: PickerState): boolean {
-  return state.knownFiles.size > 0 && state.undrawn.length === 0;
+  return acceptedCount(state) > 0 && state.undrawn.length === 0;
 }
 
 // A browser gives no identity to a picked file, so this is a best-effort match.
@@ -160,13 +163,24 @@ const fileKey = (file: File) => JSON.stringify([file.name, file.size, file.lastM
 
 function add(state: PickerState, files: readonly File[], config: PickerConfig): PickerState {
   if (files.length === 0) return state;
-  // Only earlier selections are compared: one native selection never holds the same photo twice.
-  const fresh = files.filter((file) => !state.knownFiles.has(fileKey(file)));
-  const room = Math.max(config.limits.maxPick - state.knownFiles.size, 0);
-  const accepted = fresh.slice(0, room);
+  const room = Math.max(config.limits.maxPick - acceptedCount(state), 0);
   const knownFiles = new Set(state.knownFiles);
-  for (const file of accepted) knownFiles.add(fileKey(file));
-  const added = accepted.map((file, index) => ({ id: state.nextId + index, file }));
+  const added: BatchPhoto[] = [];
+  let duplicates = 0;
+  let overLimit = 0;
+  for (const file of files) {
+    const key = fileKey(file);
+    if (knownFiles.has(key)) {
+      duplicates += 1;
+    } else if (added.length >= room) {
+      overLimit += 1;
+    } else {
+      knownFiles.add(key);
+      added.push({ id: state.nextId + added.length, file });
+    }
+  }
+  // A selection that brings nothing new starts no draw, so it cannot renew the replacement cap.
+  if (added.length === 0) return { ...state, overLimit, duplicates };
 
   const missing = Math.max(config.settings.playSetSize - state.drawn.length, 0);
   const { taken, rest } = draw([...state.undrawn, ...added], missing, config.rng);
@@ -178,8 +192,8 @@ function add(state: PickerState, files: readonly File[], config: PickerConfig): 
     nextId: state.nextId + added.length,
     replacements: 0,
     replacementCapHit: false,
-    overLimit: fresh.length - accepted.length,
-    duplicates: files.length - fresh.length,
+    overLimit,
+    duplicates,
   };
 }
 

@@ -1,6 +1,7 @@
 import { DEFAULT_PLAY_SET_SIZE, MAX_PICK_PHOTOS } from '@foto-roulette/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  acceptedCount,
   initialPickerState,
   isBatchExhausted,
   isPending,
@@ -126,6 +127,47 @@ describe('batch limit', () => {
     expect(state.drawn).toHaveLength(4);
     expect(state.undrawn).toHaveLength(0);
     expect(state.duplicates).toBe(5);
+  });
+});
+
+describe('duplicate files', () => {
+  it('accepts identical files within one selection only once', () => {
+    const state = run(initialPickerState, config(), {
+      type: 'add',
+      files: [...files(3), ...files(3)],
+    });
+
+    expect(state.drawn).toHaveLength(3);
+    expect(acceptedCount(state)).toBe(3);
+    expect(state.knownFiles.size).toBe(3);
+    expect(state.duplicates).toBe(3);
+    expect(state.overLimit).toBe(0);
+  });
+
+  it('cannot push the batch past the cap', () => {
+    const cfg = config();
+    const twice = [...files(60), ...files(60)];
+
+    const state = run(
+      initialPickerState,
+      cfg,
+      { type: 'add', files: twice },
+      { type: 'add', files: files(60, 'more') },
+    );
+
+    expect(acceptedCount(state)).toBe(MAX_PICK_PHOTOS);
+    expect(state.drawn.length + state.undrawn.length).toBe(MAX_PICK_PHOTOS);
+    expect(state.overLimit).toBe(20);
+  });
+
+  it('starts no draw for a selection that brings nothing new', () => {
+    const cfg = config();
+    const first = picked(20, cfg);
+    const vetoedAll = { ...first, drawn: [] };
+
+    const state = run(vetoedAll, cfg, { type: 'add', files: files(2) });
+
+    expect(state).toEqual({ ...vetoedAll, duplicates: 2 });
   });
 });
 
@@ -309,6 +351,20 @@ describe('replacement cap', () => {
 
     expect(second.decoded).toBe(20);
     expect(third.decoded).toBe(20);
+  });
+
+  it('is not renewed by selecting already picked files again', () => {
+    const cfg = config();
+    const capped = failAll(picked(40, cfg), cfg).state;
+    expect(capped.replacementCapHit).toBe(true);
+
+    const state = run(capped, cfg, { type: 'add', files: files(1) });
+
+    expect(state.drawn).toHaveLength(0);
+    expect(state.undrawn).toHaveLength(20);
+    expect(state.replacements).toBe(MAX_REPLACEMENT_DRAWS);
+    expect(state.replacementCapHit).toBe(true);
+    expect(state.duplicates).toBe(1);
   });
 
   it('gives a veto between draws its own allowance', () => {

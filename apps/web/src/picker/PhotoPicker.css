@@ -17,12 +17,12 @@
 
 .fr-picker__muted {
   font-size: 0.875rem;
-  color: var(--color-textMuted, var(--color-text, CanvasText));
+  color: var(--color-text-muted, var(--color-text, CanvasText));
 }
 
 .fr-picker__privacy {
   padding: 0.75rem 1rem;
-  border: 1px solid var(--color-emerald, currentColor);
+  border: 1px solid var(--color-success, currentColor);
   border-radius: 0.75rem;
   background: var(--color-surface, transparent);
   font-size: 0.875rem;
@@ -48,11 +48,11 @@
 }
 
 .fr-picker__button--pick {
-  border-color: var(--color-cyan, currentColor);
+  border-color: var(--color-info, currentColor);
 }
 
 .fr-picker__button--redraw {
-  border-color: var(--color-gold, currentColor);
+  border-color: var(--color-highlight, currentColor);
 }
 
 .fr-picker button:disabled {
@@ -103,7 +103,7 @@
   right: 0.25rem;
   width: 2.75rem;
   height: 2.75rem;
-  border: 2px solid var(--color-coral, currentColor);
+  border: 2px solid var(--color-primary, currentColor);
   border-radius: 50%;
   background: var(--color-surface, ButtonFace);
   color: var(--color-text, ButtonText);
@@ -113,13 +113,13 @@
 
 .fr-picker__progress {
   padding: 0.75rem 1rem;
-  border: 1px solid var(--color-emerald, currentColor);
+  border: 1px solid var(--color-success, currentColor);
   border-radius: 0.75rem;
 }
 
 .fr-picker__progress progress {
   width: 100%;
-  accent-color: var(--color-emerald, Highlight);
+  accent-color: var(--color-success, Highlight);
 }
 
 .fr-picker__counter {
@@ -129,5 +129,5 @@
 }
 
 .fr-picker__warning {
-  color: var(--color-coral, var(--color-text, CanvasText));
+  color: var(--color-primary, var(--color-text, CanvasText));
 }
