@@ -1,5 +1,5 @@
 import { RoomSnapshotSchema, type RoomPhase, type RoomSnapshot } from '@foto-roulette/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { App } from '../../App';
@@ -239,7 +239,8 @@ describe('phases', () => {
   it('final results shows the top three', async () => {
     await joined(snapshotOf('FINAL_RESULTS'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    const podium = screen.getByRole('list', { name: 'Top tre' });
+    expect(within(podium).getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('says why an idle room was deleted', async () => {
@@ -249,6 +250,7 @@ describe('phases', () => {
 
     expect(heading()).toBe('Rummet er slettet');
     expect(screen.getByText(/fordi der ikke skete noget/)).toBeTruthy();
+    expect(screen.getByText('🔒 Rummet er lukket og alle billeder er slettet')).toBeTruthy();
   });
 });
 

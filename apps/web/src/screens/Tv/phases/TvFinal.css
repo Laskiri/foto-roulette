@@ -1,0 +1,180 @@
+/* The finale: a podium and the awards on the left, the replay photo on the right. */
+.tv-final {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--tv-unit);
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.tv-final-podium {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--tv-unit);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The winner stands highest. */
+.tv-final-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tv-unit) * 0.5);
+  min-width: 0;
+  height: 100%;
+  padding: var(--tv-unit);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--player-fill);
+  color: var(--player-text);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tv-final-step[data-rank='2'] {
+  height: 80%;
+}
+
+.tv-final-step[data-rank='3'] {
+  height: 64%;
+}
+
+.tv-final-step[data-rank='1'] {
+  box-shadow: var(--shadow-glow);
+}
+
+.tv-final-medal {
+  font-size: 2.4em;
+  line-height: 1;
+}
+
+.tv-final-place {
+  font-size: 1.1em;
+  font-weight: 800;
+}
+
+.tv-final-name {
+  font-size: 1.4em;
+  font-weight: 900;
+}
+
+.tv-final-awards {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tv-unit);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv-final-award {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--tv-unit) * 0.4);
+  min-width: 0;
+  padding: var(--tv-unit);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tv-final-award-label {
+  font-weight: 900;
+  color: var(--color-highlight);
+}
+
+.tv-final-replay {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--tv-unit) * 0.5);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.tv-final-replay img {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-inset);
+  animation: tv-final-fade 0.6s ease-out;
+}
+
+.tv-final-replay figcaption {
+  margin: 0;
+}
+
+.tv-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tv-confetti-piece {
+  position: absolute;
+  top: 0;
+  left: var(--tv-confetti-x);
+  width: calc(var(--tv-unit) * 0.8);
+  height: calc(var(--tv-unit) * 1.4);
+  border-radius: 2px;
+  background: var(--tv-confetti-color);
+  opacity: 0;
+  animation-name: tv-confetti-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+@keyframes tv-confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -5vh, 0) rotate(0deg);
+  }
+  5% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tv-confetti-drift), 105vh, 0) rotate(var(--tv-confetti-spin));
+  }
+}
+
+@keyframes tv-final-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-confetti {
+    display: none;
+  }
+
+  .tv-final-replay img {
+    animation: none;
+  }
+}
