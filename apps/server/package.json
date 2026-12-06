@@ -10,5 +10,8 @@
     "@fastify/websocket": "^11.3.8",
     "@foto-roulette/shared": "^0.0.0",
     "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }
