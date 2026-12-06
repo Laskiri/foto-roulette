@@ -1,6 +1,6 @@
-// CONTRACT-GAP: the shared contract does not name the WebSocket endpoint. `/ws` is assumed; set
-// `VITE_WS_URL` to override it.
-export const WS_PATH = '/ws';
+import { WS_PATH } from '@foto-roulette/shared';
+
+export { WS_PATH };
 
 export function webSocketUrl(
   location: Pick<Location, 'protocol' | 'host'>,
