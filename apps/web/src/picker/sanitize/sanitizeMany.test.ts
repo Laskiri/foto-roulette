@@ -37,26 +37,12 @@ beforeEach(() => {
   inFlight = 0;
   peak = 0;
   vi.stubGlobal('createImageBitmap', slowDecode);
-  // The <img> fallback fails too, so `bad` files are failures.
-  vi.stubGlobal(
-    'Image',
-    class {
-      onerror: (() => void) | null = null;
-      set src(_url: string) {
-        queueMicrotask(() => this.onerror?.());
-      }
-      removeAttribute() {}
-    },
-  );
-  Object.assign(URL, { createObjectURL: () => 'blob:photo', revokeObjectURL: () => {} });
   stubOffscreenCanvas();
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(URL, 'createObjectURL');
-  Reflect.deleteProperty(URL, 'revokeObjectURL');
 });
 
 describe('sanitizeMany', () => {
@@ -99,7 +85,7 @@ describe('sanitizeMany', () => {
 
   it('keeps going past bad files and reports progress after each file', async () => {
     const progress: SanitizeProgress[] = [];
-    const files = ['100-30', 'bad-5', '102-10', 'bad-1', '104-5'].map(photoFile);
+    const files = ['100-30', 'bad-5', '102-10', 'bad-1', '104-5'].map((name) => photoFile(name));
 
     const results = await run(sanitizeMany(files, { onProgress: (p) => progress.push(p) }));
 

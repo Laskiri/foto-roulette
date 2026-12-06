@@ -1,3 +1,4 @@
+import { isStructurallyComplete } from './integrity';
 import type { ImageSize } from './resize';
 
 /** A decoded image with its EXIF orientation already applied. */
@@ -7,8 +8,14 @@ export interface DecodedImage extends ImageSize {
   release: () => void;
 }
 
-/** Decodes with `createImageBitmap`, falling back to an `<img>` element. Rejects if both fail. */
+/**
+ * Decodes with `createImageBitmap`, or an `<img>` element where that is not available. Rejects for
+ * truncated, corrupted and unsupported files.
+ */
 export async function decodeImage(file: Blob): Promise<DecodedImage> {
+  if (!isStructurallyComplete(new Uint8Array(await file.arrayBuffer()))) {
+    throw new Error('The image file is incomplete');
+  }
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -18,8 +25,10 @@ export async function decodeImage(file: Blob): Promise<DecodedImage> {
         height: bitmap.height,
         release: () => bitmap.close(),
       };
-    } catch {
-      // Some browsers reject formats or options here that an <img> element still handles.
+    } catch (error) {
+      // A TypeError means this browser does not accept the options object. Any other rejection is
+      // a verdict on the file, which <img> must not overrule: it also loads broken images.
+      if (!(error instanceof TypeError)) throw error;
     }
   }
   return decodeWithImageElement(file);

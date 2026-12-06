@@ -2,7 +2,16 @@ import { MAX_PHOTO_BYTES } from '@foto-roulette/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeImageFile } from './sanitizeImageFile';
 import { sanitizeMany } from './sanitizeMany';
-import { fakeBitmap, fakeContext, jpegBlob, photoFile, stubOffscreenCanvas } from './testFakes';
+import {
+  fakeBitmap,
+  fakeContext,
+  jpegBlob,
+  jpegBytes,
+  photoFile,
+  pngBytes,
+  stubOffscreenCanvas,
+  webpBytes,
+} from './testFakes';
 
 /** Fakes `<img>`: setting `src` loads or fails asynchronously, like a real element. */
 function stubImage(outcome: 'load' | 'error', width = 0, height = 0) {
@@ -14,11 +23,12 @@ function stubImage(outcome: 'load' | 'error', width = 0, height = 0) {
     set src(_url: string) {
       queueMicrotask(() => (outcome === 'load' ? this.onload?.() : this.onerror?.()));
     }
-    removeAttribute() {}
+    removeAttribute = removeAttribute;
   }
   vi.stubGlobal('Image', FakeImage);
 }
 
+const removeAttribute = vi.fn();
 const createObjectURL = vi.fn(() => 'blob:photo');
 const revokeObjectURL = vi.fn();
 
@@ -65,6 +75,7 @@ describe('sanitizeImageFile', () => {
     arrange();
     const context = fakeContext();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    const createElement = vi.spyOn(document, 'createElement');
     const toBlob = vi
       .spyOn(HTMLCanvasElement.prototype, 'toBlob')
       .mockImplementation((callback) => callback(jpegBlob()));
@@ -74,6 +85,67 @@ describe('sanitizeImageFile', () => {
     expect(result).toMatchObject({ ok: true, width: 600, height: 800 });
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.82);
     expect(context.drawImage).toHaveBeenCalledOnce();
+    expect(createElement).toHaveBeenCalledExactlyOnceWith('canvas');
+    expect(createElement.mock.results[0]?.value).toMatchObject({ width: 0, height: 0 });
+  });
+
+  it('paints a white backdrop first, so transparent areas do not turn black', async () => {
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve(fakeBitmap(600, 400)));
+    const { context } = stubOffscreenCanvas();
+    const painted: string[] = [];
+    context.fillRect.mockImplementation((...area: number[]) => {
+      painted.push(`fill ${context.fillStyle} ${area.join(' ')}`);
+    });
+    context.drawImage.mockImplementation(() => {
+      painted.push(`draw ${context.imageSmoothingQuality}`);
+    });
+
+    await sanitizeImageFile(photoFile('transparent.png', pngBytes()));
+
+    expect(painted).toEqual(['fill white 0 0 600 400', 'draw high']);
+  });
+
+  describe('truncated files', () => {
+    it.each([
+      ['JPEG', jpegBytes()],
+      ['PNG', pngBytes()],
+      ['WebP', webpBytes()],
+    ])('rejects a truncated %s without trying to decode it', async (_label, bytes) => {
+      const decode = vi.fn(() => Promise.resolve(fakeBitmap(100, 100)));
+      vi.stubGlobal('createImageBitmap', decode);
+      stubImage('load', 100, 100);
+      stubOffscreenCanvas();
+
+      const result = await sanitizeImageFile(photoFile('cut', bytes.slice(0, -3)));
+
+      expect(result).toEqual({ ok: false, reason: 'decode_failed' });
+      expect(decode).not.toHaveBeenCalled();
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['JPEG', jpegBytes()],
+      ['JPEG with trailing data', Uint8Array.of(...jpegBytes(), 1, 2, 3, 4)],
+      ['PNG', pngBytes()],
+      ['WebP', webpBytes()],
+    ])('accepts a complete %s', async (_label, bytes) => {
+      vi.stubGlobal('createImageBitmap', () => Promise.resolve(fakeBitmap(100, 100)));
+      stubOffscreenCanvas();
+
+      await expect(sanitizeImageFile(photoFile('whole', bytes))).resolves.toMatchObject({
+        ok: true,
+      });
+    });
+
+    it('reports a file whose bytes cannot be read', async () => {
+      const file = photoFile();
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('gone'));
+
+      await expect(sanitizeImageFile(file)).resolves.toEqual({
+        ok: false,
+        reason: 'decode_failed',
+      });
+    });
   });
 
   describe('size limit', () => {
@@ -155,7 +227,7 @@ describe('sanitizeImageFile', () => {
   describe('<img> fallback', () => {
     it.each([
       ['createImageBitmap is missing', undefined],
-      ['createImageBitmap rejects', () => Promise.reject(new Error('unsupported'))],
+      ['createImageBitmap rejects the options', () => Promise.reject(new TypeError('options'))],
     ])('is used when %s, and revokes the object URL', async (_label, createBitmap) => {
       vi.stubGlobal('createImageBitmap', createBitmap);
       stubImage('load', 3024, 4032);
@@ -168,6 +240,22 @@ describe('sanitizeImageFile', () => {
       expect(context.drawImage).toHaveBeenCalledOnce();
       expect(createObjectURL).toHaveBeenCalledWith(file);
       expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:photo');
+      expect(removeAttribute).toHaveBeenCalledExactlyOnceWith('src');
+    });
+
+    it('is not used when createImageBitmap rejects the file', async () => {
+      vi.stubGlobal('createImageBitmap', () =>
+        Promise.reject(new DOMException('broken', 'InvalidStateError')),
+      );
+      // Real browsers load some broken images here, which is why the rejection must stand.
+      stubImage('load', 100, 100);
+      stubOffscreenCanvas();
+
+      await expect(sanitizeImageFile(photoFile())).resolves.toEqual({
+        ok: false,
+        reason: 'decode_failed',
+      });
+      expect(createObjectURL).not.toHaveBeenCalled();
     });
 
     it('revokes the object URL when drawing fails', async () => {
@@ -186,8 +274,8 @@ describe('sanitizeImageFile', () => {
   });
 
   describe('failures', () => {
-    it('reports a file neither decoder can read', async () => {
-      vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('corrupt')));
+    it('reports a file the <img> fallback cannot read', async () => {
+      vi.stubGlobal('createImageBitmap', undefined);
       stubImage('error');
 
       await expect(sanitizeImageFile(photoFile())).resolves.toEqual({

@@ -6,7 +6,9 @@ describe('skippedFilesMessage', () => {
     expect(skippedFilesMessage(1)).toBe('1 fil kunne ikke indlæses og blev sprunget over');
   });
 
-  it('uses the plural for several files', () => {
-    expect(skippedFilesMessage(3)).toBe('3 filer kunne ikke indlæses og blev sprunget over');
+  it.each([0, 3])('uses the plural for %i files', (count) => {
+    expect(skippedFilesMessage(count)).toBe(
+      `${count} filer kunne ikke indlæses og blev sprunget over`,
+    );
   });
 });

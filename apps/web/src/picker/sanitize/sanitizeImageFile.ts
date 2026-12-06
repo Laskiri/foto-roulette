@@ -12,7 +12,7 @@ const DOWNSCALE_FACTOR = 0.8;
 const MAX_DOWNSCALES = 2;
 
 export type SanitizeFailureReason =
-  /** The file is corrupted or in a format the browser cannot decode. */
+  /** The file is truncated, corrupted or in a format the browser cannot decode. */
   | 'decode_failed'
   /** The image decoded, but could not be redrawn and encoded as JPEG. */
   | 'encode_failed'
@@ -38,7 +38,8 @@ const limit = createLimiter(MAX_CONCURRENT_DECODES);
 
 /**
  * Turns a photo from the device into an upload-safe JPEG: orientation applied, longest side at most
- * 1280 px, at most `MAX_PHOTO_BYTES`, all metadata dropped. Never rejects; bad files resolve to a {@link SanitizeFailure}.
+ * 1280 px, at most `MAX_PHOTO_BYTES`, all metadata dropped. Never rejects; bad files resolve to a
+ * {@link SanitizeFailure}.
  */
 export function sanitizeImageFile(file: File): Promise<SanitizeResult> {
   return limit(() => sanitize(file));

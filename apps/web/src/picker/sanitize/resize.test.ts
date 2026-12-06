@@ -11,6 +11,7 @@ describe('computeTargetSize', () => {
     ['just over 1280', { width: 1281, height: 1281 }, { width: 1280, height: 1280 }],
     ['rounded', { width: 1920, height: 1081 }, { width: 1280, height: 721 }],
     ['extreme panorama', { width: 20000, height: 4 }, { width: 1280, height: 1 }],
+    ['extreme vertical panorama', { width: 4, height: 20000 }, { width: 1, height: 1280 }],
   ])('handles %s images', (_label, source, expected) => {
     expect(computeTargetSize(source)).toEqual(expected);
   });
