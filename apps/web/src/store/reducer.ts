@@ -115,8 +115,8 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
           roundStartTs: null,
           roundEndTs: null,
           guessedPlayerIds: [],
-          // CONTRACT-GAP: `round_prepare` and `round_active` lack `eligibleCount`. Estimated as
-          // everyone connected but the photo's owner until the first `guess_progress`.
+          // CONTRACT-GAP: `round_prepare` lacks `eligibleCount`. Estimated as everyone connected
+          // but the photo's owner until `round_active`.
           eligibleCount: Math.max(snapshot.players.filter((p) => p.connected).length - 1, 0),
           yourGuess: null,
         },
@@ -133,6 +133,7 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
                 ...snapshot.round,
                 roundStartTs: event.roundStartTs,
                 roundEndTs: event.roundEndTs,
+                eligibleCount: event.eligibleCount,
               },
             },
       );
@@ -228,6 +229,10 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
 
     case 'error':
       return { ...state, lastError: { code: event.code } };
+
+    // Heartbeat traffic carries no room state.
+    case 'pong':
+      return state;
   }
 }
 

@@ -105,12 +105,13 @@ describe('roomReducer', () => {
       roundToken: MOCK_ROUND_TOKEN,
       roundStartTs: NOW,
       roundEndTs: NOW + 5000,
+      eligibleCount: 3,
     };
 
     expect(apply(before, { ...event, roundToken: otherToken })).toBe(before);
     expect(apply(before, event).snapshot).toMatchObject({
       phase: 'ROUND_ACTIVE',
-      round: { roundStartTs: NOW, roundEndTs: NOW + 5000 },
+      round: { roundStartTs: NOW, roundEndTs: NOW + 5000, eligibleCount: 3 },
     });
   });
 
@@ -202,6 +203,12 @@ describe('roomReducer', () => {
       photoPoolSize: 0,
       you: { photos: [] },
     });
+  });
+
+  it('pong leaves the state alone', () => {
+    const before = joined('LOBBY');
+
+    expect(apply(before, { type: 'pong', nonce: 'n1' })).toBe(before);
   });
 
   it('error is recorded until cleared', () => {
