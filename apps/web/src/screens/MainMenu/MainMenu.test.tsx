@@ -24,7 +24,7 @@ function renderMenu(
   session: RoomSession,
   { path = '/', initialRoomCode }: { path?: string; initialRoomCode?: RoomCode } = {},
 ) {
-  render(
+  return render(
     <SessionContext value={session}>
       <MemoryRouter initialEntries={[path]}>
         <MainMenu initialRoomCode={initialRoomCode} />
@@ -150,6 +150,34 @@ describe('MainMenu', () => {
     renderMenu(offline().session, { path: '/?code=k7p4' });
 
     expect(field('Rumkode (4 tegn)').value).toBe('K7P4');
+  });
+
+  it('follows a new room code from the route while mounted', () => {
+    const { session } = offline();
+    const view = renderMenu(session, { path: '/r/abcd', initialRoomCode: 'ABCD' });
+    expect(field('Rumkode (4 tegn)').value).toBe('ABCD');
+
+    view.rerender(
+      <SessionContext value={session}>
+        <MemoryRouter initialEntries={['/r/k7p4']}>
+          <MainMenu initialRoomCode={'K7P4'} />
+        </MemoryRouter>
+      </SessionContext>,
+    );
+
+    expect(field('Rumkode (4 tegn)').value).toBe('K7P4');
+  });
+
+  it('clears a stale room-code error when creating a room', () => {
+    const { session } = offline();
+    renderMenu(session);
+    fireEvent.change(field('Navn'), { target: { value: 'Sofie' } });
+    fireEvent.click(screen.getByRole('button', { name: /Deltag i rum/ }));
+    expect(screen.getByText('Skriv rumkoden for at deltage.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opret rum' }));
+
+    expect(screen.queryByText('Skriv rumkoden for at deltage.')).toBeNull();
   });
 
   it('shows the joining state and blocks a second submit while the room is being joined', () => {

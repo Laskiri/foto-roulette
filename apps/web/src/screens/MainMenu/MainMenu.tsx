@@ -21,23 +21,25 @@ export function MainMenu({ initialRoomCode }: { initialRoomCode?: RoomCode | und
   const [searchParams] = useSearchParams();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState<AvatarEmoji>(AVATAR_EMOJIS[0]);
-  const [code, setCode] = useState(() =>
-    normalizeRoomCode(initialRoomCode ?? searchParams.get('code')?.trim() ?? ''),
-  );
+  const prefill = normalizeRoomCode(initialRoomCode ?? searchParams.get('code')?.trim() ?? '');
+  const [code, setCode] = useState(prefill);
+  // The menu can stay mounted while the route's room code changes (e.g. from one link to another):
+  // the input follows the new prefill, but typing in between is kept.
+  const [seenPrefill, setSeenPrefill] = useState(prefill);
+  if (prefill !== seenPrefill) {
+    setSeenPrefill(prefill);
+    setCode(prefill);
+  }
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const busy = connection === 'connecting';
 
-  function checkName(): string | null {
-    const result = validateName(name);
-    setErrors((previous) => ({ ...previous, name: result.ok ? undefined : result.error }));
-    return result.ok ? result.value : null;
-  }
-
   function create() {
-    const trimmed = checkName();
-    if (trimmed === null || busy) return;
-    session.createRoom({ name: trimmed, emoji });
+    const nameResult = validateName(name);
+    // The code is not part of creating a room, so a stale code error is dropped here.
+    setErrors({ name: nameResult.ok ? undefined : nameResult.error, code: undefined });
+    if (!nameResult.ok || busy) return;
+    session.createRoom({ name: nameResult.value, emoji });
   }
 
   function join(event: FormEvent) {
