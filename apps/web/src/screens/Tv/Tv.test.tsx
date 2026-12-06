@@ -278,6 +278,7 @@ describe('photo_ready', () => {
         roundToken: MOCK_ROUND_TOKEN,
         roundStartTs: Date.now(),
         roundEndTs: Date.now() + 5000,
+        eligibleCount: 5,
       }),
     );
 

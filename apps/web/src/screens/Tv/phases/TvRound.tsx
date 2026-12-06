@@ -23,8 +23,6 @@ export function TvRound({ snapshot }: ScreenProps) {
           preparing={preparing}
         />
       )}
-      {/* CONTRACT-PENDING(#77): `round_active` will carry `eligibleCount`; until then the
-          store estimates it up to the first `guess_progress`. */}
       <p className="tv-lead">
         {preparing
           ? 'Gør klar…'

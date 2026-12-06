@@ -14,8 +14,8 @@ export function useTvJoin(roomCode: RoomCode): () => void {
 
   useEffect(() => {
     join();
-    // CONTRACT-PENDING(#77): send `leave_room` before closing.
-    // Closes the TV's socket. The stored token belongs to the player and is kept.
+    // Closes the TV's socket. A TV has no player to leave, so it sends no `leave_room`, which would
+    // also invalidate the host's token. The stored token is kept.
     return () => session.leave();
   }, [session, join]);
 
