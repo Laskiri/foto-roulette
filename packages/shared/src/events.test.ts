@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WS_PATH,
   parseClientEvent,
   ErrorCodeSchema,
   parseServerEvent,
@@ -187,6 +188,19 @@ const clientFixtures: Fixtures<ClientEvent, ClientEventType> = {
   host_next: bare('host_next'),
   host_play_again: bare('host_play_again'),
   host_delete_room: bare('host_delete_room'),
+  leave_room: bare('leave_room'),
+  ping: {
+    valid: [
+      { type: 'ping', nonce: 'a1' },
+      { type: 'ping', nonce: 'x'.repeat(32) },
+    ],
+    invalid: [
+      { type: 'ping' },
+      { type: 'ping', nonce: '' },
+      { type: 'ping', nonce: 'x'.repeat(33) },
+      { type: 'ping', nonce: 42 },
+    ],
+  },
 };
 
 const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
@@ -245,8 +259,22 @@ const serverFixtures: Fixtures<ServerEvent, ServerEventType> = {
     invalid: [{ type: 'round_prepare', roundNumber: 0, roundCount: 15, roundToken }],
   },
   round_active: {
-    valid: [{ type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000 }],
-    invalid: [{ type: 'round_active', roundToken, roundStartTs: 1000 }],
+    valid: [
+      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: 5 },
+      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: 0 },
+    ],
+    invalid: [
+      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000 },
+      { type: 'round_active', roundToken, roundStartTs: 1000, roundEndTs: 6000, eligibleCount: -1 },
+    ],
+  },
+  pong: {
+    valid: [{ type: 'pong', nonce: 'a1' }],
+    invalid: [
+      { type: 'pong' },
+      { type: 'pong', nonce: '' },
+      { type: 'pong', nonce: 'x'.repeat(33) },
+    ],
   },
   guess_accepted: {
     valid: [{ type: 'guess_accepted', roundToken, guessedPlayerId: 'p2' }],
@@ -347,6 +375,23 @@ describe('error codes added for the server', () => {
       expect(ErrorCodeSchema.parse(code)).toBe(code);
     },
   );
+});
+
+describe('heartbeat and leave', () => {
+  it('exposes the WebSocket path as /ws', () => {
+    expect(WS_PATH).toBe('/ws');
+  });
+
+  it('echoes the ping nonce in the pong', () => {
+    const ping = parseClientEvent({ type: 'ping', nonce: 'n-42' });
+    expect(ping.success).toBe(true);
+    const pong = parseServerEvent({ type: 'pong', nonce: 'n-42' });
+    expect(pong.data).toEqual({ type: 'pong', nonce: 'n-42' });
+  });
+
+  it('rejects leave_room with a payload', () => {
+    expect(parseClientEvent({ type: 'leave_room', playerId: 'p1' }).success).toBe(false);
+  });
 });
 
 describe('unknown keys', () => {
