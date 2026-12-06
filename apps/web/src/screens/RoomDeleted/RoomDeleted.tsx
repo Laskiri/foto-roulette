@@ -12,7 +12,7 @@ export function RoomDeleted({
   return (
     <Screen title="Rummet er slettet">
       {reason === 'idle' && <p>Rummet blev lukket, fordi der ikke skete noget.</p>}
-      <p>Alle billeder er slettet.</p>
+      <p>🔒 Rummet er lukket og alle billeder er slettet</p>
       <Button onClick={onHome}>Til forsiden</Button>
     </Screen>
   );
