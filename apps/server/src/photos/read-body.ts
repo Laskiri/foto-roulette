@@ -60,8 +60,11 @@ export function readBody(
  * connection, if the body is too long or has not ended within `timeoutMs`.
  */
 export function discardRest(stream: Readable, timeoutMs: number): void {
+  // Nothing more can arrive, so no listener would ever clear the timer.
+  if (stream.destroyed || stream.readableEnded) return;
   let size = 0;
   const timer = setTimeout(() => stream.destroy(), timeoutMs);
+  timer.unref();
   const stop = (): void => clearTimeout(timer);
   stream.on('data', (chunk: Buffer) => {
     size += chunk.length;

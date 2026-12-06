@@ -92,7 +92,7 @@ function authorize(
 /** Whether the request announced a body that has not arrived completely. */
 function hasPendingBody({ raw }: FastifyRequest): boolean {
   const { 'content-length': length, 'transfer-encoding': encoding } = raw.headers;
-  return !raw.complete && (encoding !== undefined || Number(length) > 0);
+  return !raw.complete && !raw.destroyed && (encoding !== undefined || Number(length) > 0);
 }
 
 /** Tells the rooms what the player's photos are now, and returns them. */

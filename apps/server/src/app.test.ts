@@ -33,5 +33,5 @@ describe('errors of the REST API', () => {
     expectApiError('DELETE', '/api/rooms/ABCD/photos/%zz', 400));
 
   it('answers an unknown method in the contract shape', () =>
-    expectApiError('PUT', '/api/rooms/ABCD/photos', 404));
+    expectApiError('PUT', '/api/rooms/ABCD/players', 404));
 });

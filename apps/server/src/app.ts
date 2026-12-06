@@ -42,13 +42,6 @@ export async function buildApp({
       else void sendPlain(reply, status, { error: 'Bad Request', message: error.message });
     },
   });
-  app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith(API_PREFIX)) return sendApiError(reply, 404, 'No such endpoint');
-    return sendPlain(reply, 404, {
-      message: `Route ${request.method}:${request.url} not found`,
-      statusCode: 404,
-    });
-  });
 
   await app.register(websocket, { options: { maxPayload: WS_MAX_MESSAGE_BYTES } });
   await app.register(roomRoutes, { rooms });
@@ -60,6 +53,15 @@ export async function buildApp({
     await registerWebApp(app, webRoot);
   } else {
     app.log.warn({ webRoot }, 'No built web app found; serving the API only. Run `npm run build`.');
+    // With a web build, `registerWebApp` owns the not-found handler and answers unknown `/api`
+    // paths in the contract shape itself.
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith(API_PREFIX)) return sendApiError(reply, 404, 'No such endpoint');
+      return sendPlain(reply, 404, {
+        message: `Route ${request.method}:${request.url} not found`,
+        statusCode: 404,
+      });
+    });
   }
 
   return app;

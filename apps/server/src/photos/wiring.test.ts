@@ -9,10 +9,13 @@ import {
   type RoomSnapshot,
   type ServerEvent,
 } from '@foto-roulette/shared';
+import { EventEmitter } from 'node:events';
+import { request as httpRequest } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { RoomManager } from '../rooms/index.js';
+import { installShutdownHandlers, type ShutdownProcess } from '../shutdown.js';
 import { PhotoStore } from './photo-store.js';
 
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
@@ -183,5 +186,46 @@ describe('photos and rooms', () => {
 
     expect(store.stats()).toEqual(EMPTY);
     expect((await upload(host.token)).status).toBe(404);
+  });
+
+  it('answers upload_aborted to an upload in progress when SIGTERM closes the app', async () => {
+    const { host } = await (async () => {
+      const anna = await connect();
+      anna.send({ type: 'create_room', name: 'Anna', emoji: '🦊' });
+      return { host: await joined(anna) };
+    })();
+    const proc = new EventEmitter() as EventEmitter & { exit: ReturnType<typeof vi.fn> };
+    proc.exit = vi.fn();
+    installShutdownHandlers(app, proc as unknown as ShutdownProcess, 5_000);
+
+    const reserved = vi.spyOn(store, 'reserveUpload');
+    const { port } = new URL(origin);
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      method: 'POST',
+      path: `/api/rooms/${host.code}/photos`,
+      headers: { [PLAYER_TOKEN_HEADER]: host.token },
+    });
+    const response = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      req.on('error', reject);
+      req.on('response', (res) => {
+        let text = '';
+        res.on('data', (chunk: Buffer) => (text += chunk.toString()));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(text) }));
+      });
+    });
+    // The body never ends, so only the shutdown can finish this request.
+    req.write(JPEG);
+    await vi.waitFor(() => expect(reserved).toHaveBeenCalled());
+
+    proc.emit('SIGTERM');
+    const { status, body } = await response;
+    req.destroy();
+
+    expect(status).toBe(400);
+    expect(HttpErrorResponseSchema.parse(body).error.code).toBe('upload_aborted');
+    await vi.waitFor(() => expect(proc.exit).toHaveBeenCalledWith(0));
+    expect(store.stats()).toEqual(EMPTY);
   });
 });

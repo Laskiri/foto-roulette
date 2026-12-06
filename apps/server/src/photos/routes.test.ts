@@ -453,6 +453,26 @@ describe('streaming uploads over a socket', () => {
     expect(store.stats()).toEqual(EMPTY);
   });
 
+  it('leaves no timer behind when a client disconnects mid-upload', async () => {
+    await listen();
+    const slot = reserved();
+    const { req, response } = openUpload();
+    response.catch(() => {});
+    req.write(jpeg());
+    await slot;
+
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    req.destroy();
+    await vi.waitFor(() => expect(store.stats()).toEqual(EMPTY));
+    // The request has been answered (or dropped) by now: no 30 s discard timer may be pending.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const discardTimers = timers.mock.calls.filter(([, delay]) => delay === 30_000);
+    expect(discardTimers).toEqual([]);
+    const started = Date.now();
+    await app.close();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it('aborts an upload in progress when the app closes', async () => {
     await listen();
     const slot = reserved();
