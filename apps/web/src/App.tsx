@@ -1,10 +1,20 @@
-import { APP_NAME } from '@foto-roulette/shared';
+import { RouterProvider, type RouterProviderProps } from 'react-router';
+import { SessionContext } from './app/session';
+import type { RoomSession } from './net';
+import { ThemeProvider } from './theme';
 
-export function App() {
+export function App({
+  session,
+  router,
+}: {
+  session: RoomSession;
+  router: RouterProviderProps['router'];
+}) {
   return (
-    <main>
-      <h1>{APP_NAME}</h1>
-      <p>Spillet er på vej. Kom snart tilbage.</p>
-    </main>
+    <ThemeProvider>
+      <SessionContext value={session}>
+        <RouterProvider router={router} />
+      </SessionContext>
+    </ThemeProvider>
   );
 }
