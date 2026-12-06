@@ -23,4 +23,5 @@
 # Docs and tests are not needed at runtime.
 README.md
 **/*.test.ts
+**/*.test.tsx
 **/vitest.config.ts
