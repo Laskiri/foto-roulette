@@ -5,7 +5,7 @@ export function PointsBreakdown({ points }: { points: Points }) {
   const rows: { key: keyof Omit<Points, 'total'>; label: string }[] = [
     { key: 'base', label: 'Basis' },
     { key: 'speed', label: 'Hurtighed' },
-    { key: 'streak', label: 'Stime' },
+    { key: 'streak', label: 'Stribe' },
     { key: 'bluff', label: 'Bluff-bonus' },
   ];
   const shown = rows.filter((row) => points[row.key] > 0);

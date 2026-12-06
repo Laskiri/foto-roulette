@@ -106,7 +106,7 @@ describe('result card', () => {
     expect(screen.getByText('Du gættede Mikkel på 1,6 sekunder!')).toBeTruthy();
     expect(byFullText('+500 Basis')).toBeTruthy();
     expect(byFullText('+270 Hurtighed')).toBeTruthy();
-    expect(byFullText('+100 Stime')).toBeTruthy();
+    expect(byFullText('+100 Stribe')).toBeTruthy();
   });
 
   it('shows the wrong state with zero points and no breakdown', () => {
@@ -232,6 +232,10 @@ describe('vote chips', () => {
       '🦊 Mikkel (2)Mads, Noah',
     ]);
     expect(screen.getByText('40% gættede rigtigt')).toBeTruthy();
+    // Names sit on a pill filled with the player colour, never in that colour as text.
+    const pill = screen.getByText('🦊 Mikkel (2)');
+    expect(pill.style.getPropertyValue('--player-fill')).not.toBe('');
+    expect(pill.style.color).toBe('');
   });
 
   it('says so when nobody guessed', () => {
