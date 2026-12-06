@@ -1,0 +1,214 @@
+// Runs the real app on a real listener: upgrades and router rejections do not happen with `inject`.
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import {
+  HttpErrorResponseSchema,
+  PHOTO_CACHE_CONTROL,
+  type RoomPhase,
+} from '@foto-roulette/shared';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../app.js';
+import { isPhotoPath, redactPhotoPaths } from './photo-privacy.js';
+import { PhotoStore } from './photo-store.js';
+import type { RoomAccess } from './room-access.js';
+import { RoundTokenRegistry } from './round-token-registry.js';
+
+const ROOM = 'ABCD';
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x80, 0xfe]);
+
+const roomAccess: RoomAccess = {
+  authenticatePlayer: () => null,
+  getRoomPhase: (code): RoomPhase | null => (code === ROOM ? 'ROUND_ACTIVE' : null),
+  onRoomDeleted: () => () => {},
+};
+
+let app: FastifyInstance;
+let port: number;
+let token: string;
+let logs: string[];
+
+beforeEach(async () => {
+  logs = [];
+  const photoStore = new PhotoStore();
+  const roundTokens = new RoundTokenRegistry(photoStore);
+  const photo = photoStore
+    .reserveUpload(ROOM, 'anna')
+    ?.commit({ mimeType: 'image/jpeg', planted: false, data: JPEG });
+  if (!photo) throw new Error('Could not store the photo');
+  token = roundTokens.issue(ROOM, photo.photoId, 0);
+  roundTokens.setServable(ROOM, 0, 'active');
+
+  app = await buildApp({
+    logger: true,
+    logStream: {
+      write: (line) => {
+        logs.push(line);
+      },
+    },
+    roomAccess,
+    photoStore,
+    roundTokens,
+  });
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  port = (app.server.address() as AddressInfo).port;
+});
+
+afterEach(async () => {
+  await app.close();
+});
+
+interface Answer {
+  status: number;
+  headers: IncomingHttpHeaders;
+  body: string;
+}
+
+const UPGRADE = {
+  connection: 'Upgrade',
+  upgrade: 'websocket',
+  'sec-websocket-version': '13',
+  'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+};
+
+/** Resolves once the response is complete. A `101` resolves with that status. */
+function send(path: string, method = 'GET', headers: Record<string, string> = {}): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest({ host: '127.0.0.1', port, path, method, headers, agent: false });
+    request.on('response', (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      response.on('end', () => {
+        resolve({ status: response.statusCode ?? 0, headers: response.headers, body });
+      });
+    });
+    request.on('upgrade', (response, socket) => {
+      socket.destroy();
+      resolve({ status: response.statusCode ?? 0, headers: response.headers, body: '' });
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+function expectPrivateNotFound(answer: Answer, method = 'GET') {
+  expect(answer.status).toBe(404);
+  expect(answer.headers['cache-control']).toBe(PHOTO_CACHE_CONTROL);
+  expect(answer.headers['pragma']).toBe('no-cache');
+  expect(answer.headers['x-content-type-options']).toBe('nosniff');
+  expect(answer.body).not.toContain(token);
+  if (method !== 'HEAD') {
+    expect(HttpErrorResponseSchema.parse(JSON.parse(answer.body)).error.code).toBe(
+      'photo_not_found',
+    );
+  }
+}
+
+async function expectNothingLogged() {
+  // A last request proves that the logger is capturing and lets earlier ones finish logging.
+  await send('/unrouted-marker');
+  expect(logs.join('')).toContain('unrouted-marker');
+  for (const line of logs) {
+    expect(line).not.toContain(token);
+    expect(() => void JSON.parse(line)).not.toThrow();
+  }
+}
+
+const openConnections = () =>
+  new Promise<number>((resolve, reject) => {
+    app.server.getConnections((error, count) => (error ? reject(error) : resolve(count)));
+  });
+
+const photoUrl = () => `/api/rooms/${ROOM}/photo/${token}`;
+
+describe('photo URLs on a running server', () => {
+  it('still serves a valid fetch', async () => {
+    const answer = await send(photoUrl());
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers['cache-control']).toBe(PHOTO_CACHE_CONTROL);
+    await expectNothingLogged();
+  });
+
+  it.each([
+    ['the route', () => photoUrl()],
+    ['another room', () => `/api/rooms/WXYZ/photo/${token}`],
+    ['a trailing slash', () => `${photoUrl()}/`],
+    ['upper case', () => `/API/rooms/${ROOM}/PHOTO/${token}`],
+    ['a long parameter', () => `${photoUrl()}${'A'.repeat(101)}`],
+  ])('refuses an upgrade on %s and closes the socket', async (_name, url) => {
+    // `send` resolves on a `101` too, so the status assertion catches an accepted upgrade.
+    expectPrivateNotFound(await send(url(), 'GET', UPGRADE));
+    await vi.waitFor(async () => expect(await openConnections()).toBe(0));
+    await expectNothingLogged();
+  });
+
+  it.each([
+    ['a trailing slash', 'GET', () => `${photoUrl()}/`],
+    ['an extra segment', 'GET', () => `${photoUrl()}/x`],
+    ['a ../ suffix', 'GET', () => `${photoUrl()}/../x`],
+    ['a double slash', 'GET', () => `/api/rooms/${ROOM}//photo/${token}`],
+    ['a double slash before the token', 'GET', () => `/api/rooms/${ROOM}/photo//${token}`],
+    ['an upper-case /API', 'GET', () => `/API/rooms/${ROOM}/photo/${token}`],
+    ['an encoded letter', 'GET', () => `/api/rooms/${ROOM}/%70hoto/${token}/x`],
+    ['an encoded slash', 'GET', () => `/api/rooms/${ROOM}/photo%2F${token}`],
+    ['a quote in the path', 'GET', () => `/api/rooms/${ROOM}/photo/"${token}`],
+    ['a backslash in the path', 'GET', () => `/api/rooms/${ROOM}/photo/\\${token}`],
+    ['POST', 'POST', photoUrl],
+    ['PUT', 'PUT', photoUrl],
+    ['DELETE', 'DELETE', photoUrl],
+    ['OPTIONS', 'OPTIONS', photoUrl],
+    ['HEAD with a trailing slash', 'HEAD', () => `${photoUrl()}/`],
+    ['a token over 100 characters', 'GET', () => `${photoUrl()}${'A'.repeat(101)}`],
+    [
+      'a room code over 100 characters',
+      'GET',
+      () => `/api/rooms/${'A'.repeat(101)}/photo/${token}`,
+    ],
+    ['a bad percent escape', 'GET', () => `${photoUrl()}%zz`],
+  ])('answers a private 404 to %s without logging the token', async (_name, method, url) => {
+    expectPrivateNotFound(await send(url(), method), method);
+    await expectNothingLogged();
+  });
+
+  it('leaves other unknown URLs to Fastify', async () => {
+    const answer = await send('/api/elsewhere');
+
+    expect(answer.status).toBe(404);
+    expect(answer.headers['cache-control']).toBeUndefined();
+    expect(logs.join('')).toContain('Route GET:/api/elsewhere not found');
+  });
+});
+
+describe('redactPhotoPaths', () => {
+  it('replaces everything after /photo/ and nothing else', () => {
+    expect(redactPhotoPaths('{"path":"/api/rooms/ABCD/photo/secret/x?y=1","n":1}')).toBe(
+      '{"path":"/api/rooms/ABCD/photo/[redacted]","n":1}',
+    );
+    expect(redactPhotoPaths('Route GET:/api/rooms/ABCD/photo/secret not found')).toBe(
+      'Route GET:/api/rooms/ABCD/photo/[redacted] not found',
+    );
+    expect(redactPhotoPaths('/api/rooms/ABCD/photos/some-id')).toBe(
+      '/api/rooms/ABCD/photos/some-id',
+    );
+  });
+});
+
+describe('isPhotoPath', () => {
+  it.each(['/api/rooms/ABCD/photo/x', '/api/rooms//photo/x', '//API/rooms/ABCD/Photo'])(
+    'covers %s',
+    (url) => {
+      expect(isPhotoPath(url)).toBe(true);
+    },
+  );
+
+  it.each(['/healthz', '/api/rooms/ABCD', '/api/other?next=/api/rooms/ABCD/photo/x'])(
+    'leaves %s alone',
+    (url) => {
+      expect(isPhotoPath(url)).toBe(false);
+    },
+  );
+});
