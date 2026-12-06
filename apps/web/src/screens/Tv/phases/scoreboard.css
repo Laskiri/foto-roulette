@@ -1,0 +1,120 @@
+/* SCOREBOARD: the top ten as bars, sized in --tv-unit. Ten rows fit 1280×720 without scrolling. The
+   bar of a row is its total score, relative to the leader; its gold end is the round's gain. */
+.tv-scoreboard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--tv-unit);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tv-board {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--tv-unit) * 0.6);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv-row {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 26%) minmax(0, 1fr) auto 5ch auto;
+  align-items: center;
+  column-gap: var(--tv-unit);
+  min-height: 2.4em;
+  min-width: 0;
+  text-align: left;
+  animation: tv-rise 500ms ease-out both;
+  animation-delay: calc(var(--i) * 80ms);
+}
+
+.tv-row-rank {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tv-row-name {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tv-row-name .player-badge {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-row-track {
+  position: relative;
+  height: 1.3em;
+  min-width: 0;
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-sm);
+}
+
+.tv-row-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--value);
+  background: var(--player-fill, var(--color-primary));
+  border-radius: var(--radius-sm);
+  transform-origin: left center;
+  animation: tv-grow 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 80ms + 150ms);
+}
+
+.tv-row-gain {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--gain);
+  background: var(--color-highlight);
+  border-radius: var(--radius-sm);
+}
+
+.tv-row-score,
+.tv-row-delta,
+.tv-row-streak {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tv-row-delta {
+  color: var(--color-success-text);
+  text-align: right;
+}
+
+.tv-row-streak {
+  color: var(--color-highlight);
+}
+
+@keyframes tv-rise {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5em);
+  }
+}
+
+@keyframes tv-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-row,
+  .tv-row-fill {
+    animation: none;
+  }
+}
