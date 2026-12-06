@@ -25,6 +25,8 @@ export interface PickerLimits {
 export interface PickerSettings {
   /** Photos drawn from the batch. */
   playSetSize: number;
+  /** Lets the player plant one photo of the play set (`RoomSettings.plantMode`). */
+  plantMode: boolean;
 }
 
 export interface PickerConfig {
@@ -56,7 +58,7 @@ export function resolveConfig(
   const playSetSize = clamp(settings.playSetSize ?? DEFAULT_PLAY_SET_SIZE, minPhotos, maxPhotos);
   return {
     limits: { maxPick, minPhotos, recommendedPhotos, maxPhotos },
-    settings: { playSetSize },
+    settings: { playSetSize, plantMode: settings.plantMode ?? false },
     rng,
   };
 }
@@ -89,6 +91,8 @@ export interface PickerState {
   /** Identifies every file ever accepted, so a photo that was already shown cannot be re-added. */
   knownFiles: ReadonlySet<string>;
   nextId: number;
+  /** The one planted photo of the play set, if any. */
+  plantedId: number | null;
   /** Drawn files that could not be sanitized. */
   skipped: number;
   /** Replacements for unreadable files drawn since the last draw started. */
@@ -110,6 +114,8 @@ export type PickerAction =
   | { type: 'add'; files: readonly File[] }
   | { type: 'veto'; id: number }
   | { type: 'redraw' }
+  /** Plants a ready photo, moving the plant from any other, or unplants it if already planted. */
+  | { type: 'plant'; id: number }
   | { type: 'sanitized'; outcomes: readonly SanitizeOutcome[] };
 
 export const initialPickerState: PickerState = {
@@ -117,6 +123,7 @@ export const initialPickerState: PickerState = {
   drawn: [],
   knownFiles: new Set(),
   nextId: 1,
+  plantedId: null,
   skipped: 0,
   replacements: 0,
   replacementCapHit: false,
@@ -130,6 +137,15 @@ export function pickerReducer(
   action: PickerAction,
   config: PickerConfig,
 ): PickerState {
+  const next = reduce(state, action, config);
+  // A planted photo that left the play set, by veto or redraw, is no longer planted.
+  if (next.plantedId === null || next.drawn.some((photo) => photo.id === next.plantedId)) {
+    return next;
+  }
+  return { ...next, plantedId: null };
+}
+
+function reduce(state: PickerState, action: PickerAction, config: PickerConfig): PickerState {
   switch (action.type) {
     case 'add':
       return add(state, action.files, config);
@@ -137,6 +153,8 @@ export function pickerReducer(
       return veto(state, action.id, config.rng);
     case 'redraw':
       return redraw(state, config);
+    case 'plant':
+      return plant(state, action.id, config);
     case 'sanitized':
       return applyOutcomes(state, action.outcomes, config.rng);
   }
@@ -209,6 +227,12 @@ function veto(state: PickerState, id: number, rng: Rng): PickerState {
     drawn: state.drawn.toSpliced(index, 1, ...taken),
     replacements,
   };
+}
+
+function plant(state: PickerState, id: number, { settings }: PickerConfig): PickerState {
+  if (!settings.plantMode) return state;
+  if (!state.drawn.some((photo) => photo.id === id && isReady(photo))) return state;
+  return { ...state, plantedId: state.plantedId === id ? null : id };
 }
 
 function redraw(state: PickerState, config: PickerConfig): PickerState {

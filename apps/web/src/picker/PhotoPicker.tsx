@@ -45,6 +45,7 @@ export function PhotoPicker({
   const hasBatch = acceptedCount(state) > 0;
   const batchFull = acceptedCount(state) >= maxPick;
   const processing = state.drawn.some(isPending);
+  const { plantMode } = config.settings;
   const locked = disabled || processing;
   const readyCount = state.drawn.filter(isReady).length;
   const exhausted = isBatchExhausted(state);
@@ -114,6 +115,7 @@ export function PhotoPicker({
       {state.drawn.length > 0 && (
         <>
           <p className="fr-picker__muted">{copy.vetoHint}</p>
+          {plantMode && <p className="fr-picker__muted">{copy.plantHint}</p>}
           <ul className="fr-picker__grid">
             {state.drawn.map((photo, index) => (
               <li key={photo.id} className="fr-picker__tile">
@@ -129,6 +131,22 @@ export function PhotoPicker({
                     >
                       ✕
                     </button>
+                    {plantMode && (
+                      <button
+                        type="button"
+                        className="fr-picker__plant"
+                        aria-label={
+                          state.plantedId === photo.id
+                            ? copy.plantedPhoto(index + 1)
+                            : copy.plantPhoto(index + 1)
+                        }
+                        aria-pressed={state.plantedId === photo.id}
+                        disabled={disabled}
+                        onClick={() => dispatch({ type: 'plant', id: photo.id })}
+                      >
+                        {state.plantedId === photo.id ? copy.planted : copy.plant}
+                      </button>
+                    )}
                   </>
                 ) : (
                   <span

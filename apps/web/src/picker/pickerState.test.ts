@@ -398,3 +398,47 @@ describe('replacement cap', () => {
     expect(state.replacementCapHit).toBe(false);
   });
 });
+
+describe('planting', () => {
+  const plantConfig = (playSetSize = 5) =>
+    resolveConfig({}, { playSetSize, plantMode: true }, seededRng());
+  const readyPlayed = (count: number, cfg = plantConfig()) => {
+    const state = picked(count, cfg);
+    return run(state, cfg, { type: 'sanitized', outcomes: ids(state).map(success) });
+  };
+
+  it('is off unless the room settings turn it on', () => {
+    const state = readyPlayed(5, config(5));
+    expect(run(state, config(5), { type: 'plant', id: ids(state)[0]! })).toBe(state);
+  });
+
+  it('keeps only one photo planted and unplants on a second tap', () => {
+    const cfg = plantConfig();
+    const state = readyPlayed(5, cfg);
+    const [first, second] = ids(state) as [number, number];
+
+    const moved = run(state, cfg, { type: 'plant', id: first }, { type: 'plant', id: second });
+
+    expect(moved.plantedId).toBe(second);
+    expect(run(moved, cfg, { type: 'plant', id: second }).plantedId).toBeNull();
+  });
+
+  it('ignores pending and unknown photos', () => {
+    const cfg = plantConfig();
+    const pending = picked(5, cfg);
+
+    expect(run(pending, cfg, { type: 'plant', id: ids(pending)[0]! })).toBe(pending);
+    expect(run(pending, cfg, { type: 'plant', id: 999 })).toBe(pending);
+  });
+
+  it('clears the plant when the planted photo is vetoed or redrawn', () => {
+    const cfg = plantConfig();
+    const state = readyPlayed(20, cfg);
+    const [first, second] = ids(state) as [number, number];
+    const planted = run(state, cfg, { type: 'plant', id: first });
+
+    expect(run(planted, cfg, { type: 'veto', id: second }).plantedId).toBe(first);
+    expect(run(planted, cfg, { type: 'veto', id: first }).plantedId).toBeNull();
+    expect(run(planted, cfg, { type: 'redraw' }).plantedId).toBeNull();
+  });
+});

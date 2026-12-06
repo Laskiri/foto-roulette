@@ -17,6 +17,8 @@ export interface PickedPhoto {
   blob: Blob;
   width: number;
   height: number;
+  /** True for at most one photo of the selection, and only in plant mode. */
+  planted: boolean;
 }
 
 export interface PickerSelection {
@@ -63,9 +65,16 @@ export function usePhotoPicker(
     const before = previous.drawn.filter(isReady);
     const samePhotos =
       photos.length === before.length && photos.every((photo, i) => photo === before[i]);
-    if (samePhotos && processing === previous.drawn.some(isPending)) return;
+    const samePlant = next.plantedId === previous.plantedId;
+    if (samePhotos && samePlant && processing === previous.drawn.some(isPending)) return;
     latest.current.onChange({
-      photos: photos.map(({ id, blob, width, height }) => ({ id, blob, width, height })),
+      photos: photos.map(({ id, blob, width, height }) => ({
+        id,
+        blob,
+        width,
+        height,
+        planted: id === next.plantedId,
+      })),
       processing,
     });
   }, []);
