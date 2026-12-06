@@ -420,6 +420,49 @@ describe('streaming uploads over a socket', () => {
     expect(store.stats()).toEqual(EMPTY);
   });
 
+  it('cuts off a rejected request that keeps sending its body', async () => {
+    await listen();
+    const { req, response } = openUpload();
+    req.setHeader(PLAYER_TOKEN_HEADER, 'unknown-token');
+    const headers = new Promise<IncomingMessage>((resolve) => req.on('response', resolve));
+    const closed = new Promise<void>((resolve) => req.on('close', resolve));
+    req.on('error', () => {});
+
+    const chunk = Buffer.alloc(1024 * 1024, 1);
+    let sent = 0;
+    const MAX_SENT = 64;
+    while (sent < MAX_SENT && !req.destroyed) {
+      req.write(chunk);
+      sent += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const [status, body] = await response.catch(() => [0, null] as [number, unknown]);
+    await closed;
+
+    expect(status).toBe(401);
+    expect(errorCode(body)).toBe('invalid_token');
+    expect((await headers).headers.connection).toBe('close');
+    // The server stopped reading long before 64 MB.
+    expect(sent).toBeLessThan(MAX_SENT);
+    expect(store.stats()).toEqual(EMPTY);
+  });
+
+  it('aborts an upload in progress when the app closes', async () => {
+    await listen();
+    const slot = reserved();
+    const { req, response } = openUpload();
+    req.write(jpeg());
+    await slot;
+
+    await app.close();
+    const [status, body] = await response;
+    req.destroy();
+
+    expect(status).toBe(400);
+    expect(errorCode(body)).toBe('upload_aborted');
+    expect(store.stats()).toEqual(EMPTY);
+  });
+
   it('rejects a declared oversize body from its Content-Length', async () => {
     await listen();
     const { req, response } = openUpload();
@@ -434,7 +477,7 @@ describe('streaming uploads over a socket', () => {
 
   it.each([
     ['an oversize body', 413, ANNA, MAX_PHOTO_BYTES + 1, 'close'],
-    ['a bad token', 401, 'unknown-token-0123456', 1000, 'keep-alive'],
+    ['a bad token', 401, 'unknown-token-0123456', 1000, 'close'],
   ])(
     'drops the connection of a client that stalls after %s',
     async (_name, status, token, declared, connection) => {

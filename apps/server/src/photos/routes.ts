@@ -138,9 +138,10 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
   // A rejected request may still be sending its body: read it away within limits, so that it is
   // neither kept in memory nor able to hold the connection open.
   app.addHook('onSend', (request, reply, payload, next) => {
-    // The client is still pushing more than is allowed: do not reuse the connection.
-    if (reply.statusCode === 413) void reply.header('connection', 'close');
+    // Whatever the reason, the body is no longer wanted: do not reuse the connection, and read
+    // away (or cut off) what the client keeps sending.
     if (reply.statusCode >= 400 && hasPendingBody(request)) {
+      void reply.header('connection', 'close');
       discardRest(request.raw, uploadTimeoutMs);
     }
     next(null, payload);
@@ -154,6 +155,12 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
       store.deletePlayer(code, playerId);
     }),
   ];
+  // Uploads in progress would keep the server open until their body has arrived, and could still
+  // finish with 201 during shutdown. Cancel them first; they answer `upload_aborted`.
+  app.addHook('preClose', (closed) => {
+    store.clear();
+    closed();
+  });
   app.addHook('onClose', (_instance, closed) => {
     for (const unsubscribe of unsubscribes) unsubscribe();
     store.clear();
