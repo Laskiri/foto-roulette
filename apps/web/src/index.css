@@ -1,8 +1,140 @@
-/* Colours come from the theme object (src/theme) as custom properties. Never hard-code them. */
+/* Colours, radii, fonts, spacing and shadows come from the theme (src/theme) as custom properties.
+   Never hard-code them. */
+:root {
+  /* Smallest touch target (WCAG 2.5.5 and platform guidelines). */
+  --tap-target: 44px;
+  --screen-max-width: 430px;
+  /* Room kept free at the top of a screen for the reconnecting pill. */
+  --pill-space: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  padding: 1rem;
-  font-family: system-ui, sans-serif;
-  background: var(--color-canvas);
+  min-height: 100dvh;
+  font-family: var(--font-body);
+  background: var(--color-canvas) var(--gradient-canvas) fixed;
   color: var(--color-text);
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  min-height: var(--tap-target);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  width: 100%;
+  max-width: var(--screen-max-width);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + var(--pill-space))
+    max(var(--space-lg), env(safe-area-inset-right))
+    max(var(--space-xl), env(safe-area-inset-bottom))
+    max(var(--space-lg), env(safe-area-inset-left));
+}
+
+.screen-title {
+  margin: 0;
+  text-align: center;
+  font-weight: 900;
+}
+
+.card {
+  padding: var(--space-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.button {
+  min-width: var(--tap-target);
+  padding: var(--space-md) var(--space-xl);
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button-primary {
+  background: var(--gradient-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-glow);
+}
+
+.button-highlight {
+  background: var(--gradient-highlight);
+  color: var(--color-on-highlight);
+}
+
+.button-secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.room-code {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--color-highlight);
+}
+
+.player-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.player-badge {
+  display: inline-block;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--player-fill);
+  color: var(--player-text);
+  font-weight: 700;
+}
+
+.pill-region {
+  position: fixed;
+  top: max(var(--space-sm), env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.reconnecting-pill {
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--color-highlight);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  box-shadow: var(--shadow-card);
 }
