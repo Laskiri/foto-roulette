@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseClientEvent,
+  ErrorCodeSchema,
   parseServerEvent,
   type ClientEvent,
   type AutoAdvance,
@@ -333,6 +334,19 @@ describe.each([
   it.each([null, 'guess', {}, { type: 'unknown' }])('rejects %o', (input) => {
     expect(parse(input).success).toBe(false);
   });
+});
+
+describe('error codes added for the server', () => {
+  it.each(['player_still_connected', 'not_joined', 'already_joined'])(
+    'round-trips the %s code in a server error',
+    (code) => {
+      const event = { type: 'error', code, message: 'nope' };
+      const result = parseServerEvent(JSON.parse(JSON.stringify(event)));
+      expect(result.error).toBeUndefined();
+      expect(result.data).toEqual(event);
+      expect(ErrorCodeSchema.parse(code)).toBe(code);
+    },
+  );
 });
 
 describe('unknown keys', () => {

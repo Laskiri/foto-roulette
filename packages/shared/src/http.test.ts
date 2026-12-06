@@ -48,6 +48,12 @@ const cases: Case[] = [
     valid: { error: { code: 'photo_too_large', message: 'too big' } },
     invalid: [{ error: { code: 'nope', message: '' } }, {}],
   },
+  {
+    name: 'error response with upload_aborted',
+    schema: HttpErrorResponseSchema,
+    valid: { error: { code: 'upload_aborted', message: 'client closed the upload' } },
+    invalid: [{ error: { code: 'upload_cancelled', message: '' } }],
+  },
 ];
 
 describe.each(cases)('$name', ({ schema, valid, invalid }) => {
