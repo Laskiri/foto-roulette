@@ -54,7 +54,10 @@ describe('App', () => {
   it('offers to join a room the player is not a member of', async () => {
     renderAt('/r/abcd', offline().session);
 
-    expect(await screen.findByText('Deltag i rum ABCD')).toBeTruthy();
+    expect(await heading(APP_NAME)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rumkode (4 tegn)' }).value).toBe(
+      'ABCD',
+    );
   });
 
   it.each(['/r/!!', '/nowhere'])('sends %s to the main menu', async (path) => {
@@ -100,7 +103,7 @@ describe('App', () => {
   it('follows the player into a room created from an expired link', async () => {
     const { network, session } = offline();
     const router = renderAt('/r/ABCD', session);
-    expect(await screen.findByText('Deltag i rum ABCD')).toBeTruthy();
+    expect(await heading(APP_NAME)).toBeTruthy();
 
     act(() => {
       session.createRoom({ name: 'Sofie', emoji: '🦊' });
@@ -125,7 +128,7 @@ describe('App', () => {
 
     await act(() => router.navigate('/r/ABCD'));
 
-    expect(await screen.findByText('Deltag i rum ABCD')).toBeTruthy();
+    expect(await heading(APP_NAME)).toBeTruthy();
     expect(router.state.location.pathname).toBe('/r/ABCD');
   });
 
