@@ -7,7 +7,7 @@
 // - 403 `forbidden`: the token belongs to this room but is still `hidden`.
 // - 404 `room_not_found`: no such room, or it has been deleted.
 // - 404 `photo_not_found`: unknown or revoked token, a token of another room, or the photo is gone.
-import { PHOTO_CACHE_CONTROL, RoomCodeSchema, RoundTokenSchema } from '@foto-roulette/shared';
+import { RoomCodeSchema, RoundTokenSchema } from '@foto-roulette/shared';
 import type { FastifyPluginCallback } from 'fastify';
 import {
   failure,
@@ -16,6 +16,7 @@ import {
   sendFailure,
   useFailureErrorHandler,
 } from './http-failure.js';
+import { PHOTO_PRIVACY_HEADERS, PHOTO_ROUTE } from './photo-privacy.js';
 import type { PhotoStore } from './photo-store.js';
 import type { RoomAccess } from './room-access.js';
 import { isServableState, type RoundTokenRegistry } from './round-token-registry.js';
@@ -35,18 +36,14 @@ export const photoServingRoutes: FastifyPluginCallback<PhotoServingRoutesOptions
 ) => {
   // On every response, errors included: nothing about a round may be cached.
   app.addHook('onRequest', (_request, reply, next) => {
-    void reply.headers({
-      'cache-control': PHOTO_CACHE_CONTROL,
-      pragma: 'no-cache',
-      'x-content-type-options': 'nosniff',
-    });
+    void reply.headers(PHOTO_PRIVACY_HEADERS);
     next();
   });
   useFailureErrorHandler(app);
 
   app.get<{ Params: { code: string; roundToken: string } }>(
-    '/api/rooms/:code/photo/:roundToken',
-    // Fastify's request log contains the URL, and with it the round token.
+    PHOTO_ROUTE,
+    // The request log would only repeat the URL, which holds the round token (see photo-privacy).
     { logLevel: 'warn' },
     (request, reply) => {
       const code = RoomCodeSchema.safeParse(request.params.code);
