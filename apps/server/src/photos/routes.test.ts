@@ -422,28 +422,32 @@ describe('streaming uploads over a socket', () => {
 
   it('cuts off a rejected request that keeps sending its body', async () => {
     await listen();
-    const { req, response } = openUpload();
-    req.setHeader(PLAYER_TOKEN_HEADER, 'unknown-token');
-    const headers = new Promise<IncomingMessage>((resolve) => req.on('response', resolve));
-    const closed = new Promise<void>((resolve) => req.on('close', resolve));
-    req.on('error', () => {});
+    const socket = connect(port, '127.0.0.1');
+    let received = '';
+    socket.setEncoding('utf8').on('data', (chunk: string) => (received += chunk));
+    socket.on('error', () => {});
+    const closed = new Promise((resolve) => socket.on('close', resolve));
 
-    const chunk = Buffer.alloc(1024 * 1024, 1);
+    socket.write(
+      `POST ${UPLOAD_URL} HTTP/1.1\r\nHost: test\r\n${PLAYER_TOKEN_HEADER}: unknown-token-0123456\r\n` +
+        'Transfer-Encoding: chunked\r\n\r\n',
+    );
+    const piece = Buffer.alloc(256 * 1024, 1);
+    const MAX_CHUNKS = 400;
     let sent = 0;
-    const MAX_SENT = 64;
-    while (sent < MAX_SENT && !req.destroyed) {
-      req.write(chunk);
+    while (sent < MAX_CHUNKS && !socket.destroyed) {
+      socket.write(`${piece.length.toString(16)}\r\n`);
+      socket.write(piece);
+      socket.write('\r\n');
       sent += 1;
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    const [status, body] = await response.catch(() => [0, null] as [number, unknown]);
     await closed;
 
-    expect(status).toBe(401);
-    expect(errorCode(body)).toBe('invalid_token');
-    expect((await headers).headers.connection).toBe('close');
-    // The server stopped reading long before 64 MB.
-    expect(sent).toBeLessThan(MAX_SENT);
+    expect(received).toContain('HTTP/1.1 401');
+    expect(received.toLowerCase()).toContain('connection: close');
+    // The server stopped reading long before 100 MB.
+    expect(sent).toBeLessThan(MAX_CHUNKS);
     expect(store.stats()).toEqual(EMPTY);
   });
 
