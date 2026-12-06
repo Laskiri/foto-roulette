@@ -1,27 +1,19 @@
 // Runs the real app on a real listener: upgrades and router rejections do not happen with `inject`.
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import {
-  HttpErrorResponseSchema,
-  PHOTO_CACHE_CONTROL,
-  type RoomPhase,
-} from '@foto-roulette/shared';
+import { HttpErrorResponseSchema, PHOTO_CACHE_CONTROL } from '@foto-roulette/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
+import { RoomManager, type Connection } from '../rooms/index.js';
 import { isPhotoPath, redactPhotoPaths } from './photo-privacy.js';
 import { PhotoStore } from './photo-store.js';
-import type { RoomAccess } from './room-access.js';
 import { RoundTokenRegistry } from './round-token-registry.js';
 
 const ROOM = 'ABCD';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x80, 0xfe]);
 
-const roomAccess: RoomAccess = {
-  authenticatePlayer: () => null,
-  getRoomPhase: (code): RoomPhase | null => (code === ROOM ? 'ROUND_ACTIVE' : null),
-  onRoomDeleted: () => () => {},
-};
+const noConnection: Connection = { send: () => {}, close: () => {} };
 
 let app: FastifyInstance;
 let port: number;
@@ -30,6 +22,9 @@ let logs: string[];
 
 beforeEach(async () => {
   logs = [];
+  const rooms = new RoomManager({ generateCode: () => ROOM });
+  rooms.createRoom({ name: 'Anna', emoji: '🦊' }, noConnection);
+  rooms.setRoomPhase(ROOM, 'ROUND_ACTIVE');
   const photoStore = new PhotoStore();
   const roundTokens = new RoundTokenRegistry(photoStore);
   const photo = photoStore
@@ -46,8 +41,8 @@ beforeEach(async () => {
         logs.push(line);
       },
     },
-    roomAccess,
-    photoStore,
+    rooms,
+    photos: photoStore,
     roundTokens,
   });
   await app.listen({ host: '127.0.0.1', port: 0 });
@@ -122,6 +117,9 @@ const openConnections = () =>
     app.server.getConnections((error, count) => (error ? reject(error) : resolve(count)));
   });
 
+// The game socket of the rooms must keep working next to the guard.
+const WS_UPGRADE_PATH = '/ws';
+
 const photoUrl = () => `/api/rooms/${ROOM}/photo/${token}`;
 
 describe('photo URLs on a running server', () => {
@@ -174,12 +172,25 @@ describe('photo URLs on a running server', () => {
     await expectNothingLogged();
   });
 
-  it('leaves other unknown URLs to Fastify', async () => {
-    const answer = await send('/api/elsewhere');
+  it('still accepts a websocket upgrade on the game socket', async () => {
+    const answer = await send(WS_UPGRADE_PATH, 'GET', UPGRADE);
 
-    expect(answer.status).toBe(404);
-    expect(answer.headers['cache-control']).toBeUndefined();
-    expect(logs.join('')).toContain('Route GET:/api/elsewhere not found');
+    expect(answer.status).toBe(101);
+    await expectNothingLogged();
+  });
+
+  it('leaves other unknown URLs to the app', async () => {
+    const api = await send(`/api/rooms/${ROOM}/other`);
+    expect(api.status).toBe(404);
+    expect(api.headers['cache-control']).toBeUndefined();
+    expect(JSON.parse(api.body)).toEqual({
+      error: { code: 'invalid_request', message: 'No such endpoint' },
+    });
+
+    const plain = await send('/elsewhere');
+    expect(plain.status).toBe(404);
+    expect(plain.headers['cache-control']).toBeUndefined();
+    expect(JSON.parse(plain.body)).toMatchObject({ statusCode: 404 });
   });
 });
 
@@ -198,17 +209,21 @@ describe('redactPhotoPaths', () => {
 });
 
 describe('isPhotoPath', () => {
-  it.each(['/api/rooms/ABCD/photo/x', '/api/rooms//photo/x', '//API/rooms/ABCD/Photo'])(
-    'covers %s',
-    (url) => {
-      expect(isPhotoPath(url)).toBe(true);
-    },
-  );
+  it.each([
+    '/api/rooms/ABCD/photo/x',
+    '/api/rooms//photo/x',
+    '//API/rooms/ABCD/Photo',
+    '/api/rooms/ABCD/photo',
+  ])('covers %s', (url) => {
+    expect(isPhotoPath(url)).toBe(true);
+  });
 
-  it.each(['/healthz', '/api/rooms/ABCD', '/api/other?next=/api/rooms/ABCD/photo/x'])(
-    'leaves %s alone',
-    (url) => {
-      expect(isPhotoPath(url)).toBe(false);
-    },
-  );
+  it.each([
+    '/healthz',
+    '/api/rooms/ABCD',
+    '/api/rooms/ABCD/photos/id',
+    '/api/other?next=/api/rooms/ABCD/photo/x',
+  ])('leaves %s alone', (url) => {
+    expect(isPhotoPath(url)).toBe(false);
+  });
 });

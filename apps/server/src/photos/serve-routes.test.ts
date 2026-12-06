@@ -29,6 +29,12 @@ class FakeRoomAccess implements RoomAccess {
     return null;
   }
 
+  setPlayerPhotos() {}
+
+  onPlayerRemoved() {
+    return () => {};
+  }
+
   getRoomPhase(code: RoomCode) {
     return this.rooms.get(code) ?? null;
   }

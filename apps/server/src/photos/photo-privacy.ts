@@ -32,7 +32,10 @@ export function redactPhotoPaths(text: string): string {
   return text.replace(PHOTO_TAIL, '$1[redacted]');
 }
 
-/** Whether `url` is under `/api/rooms/<code>/photo`, however sloppily it is spelled. */
+/**
+ * Whether `url` is under `/api/rooms/<code>/photo`, however sloppily it is spelled. The upload
+ * and delete endpoints under `/photos` are not: they have their own error shape.
+ */
 export function isPhotoPath(url: string): boolean {
   let path = url.split('?', 1)[0] ?? '';
   try {
@@ -40,7 +43,7 @@ export function isPhotoPath(url: string): boolean {
   } catch {
     // A bad escape: judge the path as it was sent.
   }
-  return /^\/api\/rooms\/(?:[^/]*\/)?photo/i.test(path.replace(/\/{2,}/g, '/'));
+  return /^\/api\/rooms\/(?:[^/]*\/)?photo(?:\/|$)/i.test(path.replace(/\/{2,}/g, '/'));
 }
 
 const isUpgrade = (request: FastifyRequest): boolean => request.raw.headers.upgrade !== undefined;
