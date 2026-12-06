@@ -1,5 +1,5 @@
 import { RoomSnapshotSchema, type RoomSnapshot } from '@foto-roulette/shared';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../../app/session';
 import { mockSnapshot, type MockViewer } from '../../mocks/fixtures';
@@ -78,17 +78,89 @@ describe('FinalResults', () => {
       const track = screen.getByRole('group', { name: 'Billeder fra spillet' });
       expect(screen.getByText('1 / 2')).toBeTruthy();
 
-      fireEvent.pointerDown(track, { clientX: 300, pointerId: 1 });
-      fireEvent.pointerUp(track, { clientX: 100, pointerId: 1 });
+      fireEvent.pointerDown(track, { clientX: 300, pointerId: 1, isPrimary: true });
+      fireEvent.pointerUp(track, { clientX: 100, pointerId: 1, isPrimary: true });
       expect(screen.getByText('2 / 2')).toBeTruthy();
 
-      fireEvent.pointerDown(track, { clientX: 100, pointerId: 1 });
-      fireEvent.pointerUp(track, { clientX: 110, pointerId: 1 });
+      fireEvent.pointerDown(track, { clientX: 100, pointerId: 1, isPrimary: true });
+      fireEvent.pointerUp(track, { clientX: 110, pointerId: 1, isPrimary: true });
       expect(screen.getByText('2 / 2')).toBeTruthy();
 
-      fireEvent.pointerDown(track, { clientX: 100, pointerId: 1 });
-      fireEvent.pointerUp(track, { clientX: 300, pointerId: 1 });
+      fireEvent.pointerDown(track, { clientX: 100, pointerId: 1, isPrimary: true });
+      fireEvent.pointerUp(track, { clientX: 300, pointerId: 1, isPrimary: true });
       expect(screen.getByText('1 / 2')).toBeTruthy();
+    });
+
+    it('rejects a vertical drag and a mismatched pointer id', () => {
+      renderFinal(snapshot());
+      const track = screen.getByRole('group', { name: 'Billeder fra spillet' });
+
+      fireEvent.pointerDown(track, { clientX: 300, clientY: 0, pointerId: 1, isPrimary: true });
+      fireEvent.pointerUp(track, { clientX: 200, clientY: 300, pointerId: 1, isPrimary: true });
+      expect(screen.getByText('1 / 2')).toBeTruthy();
+
+      fireEvent.pointerDown(track, { clientX: 300, clientY: 0, pointerId: 1, isPrimary: true });
+      fireEvent.pointerUp(track, { clientX: 100, clientY: 0, pointerId: 2, isPrimary: true });
+      expect(screen.getByText('1 / 2')).toBeTruthy();
+    });
+
+    it('leaves touch to native scrolling', () => {
+      renderFinal(snapshot());
+      const track = screen.getByRole('group', { name: 'Billeder fra spillet' });
+
+      fireEvent.pointerDown(track, {
+        clientX: 300,
+        pointerId: 1,
+        isPrimary: true,
+        pointerType: 'touch',
+      });
+      fireEvent.pointerUp(track, { clientX: 100, pointerId: 1, isPrimary: true });
+      expect(screen.getByText('1 / 2')).toBeTruthy();
+    });
+
+    it('does not advance when the track scrolled before pointerup', () => {
+      renderFinal(snapshot());
+      const track = screen.getByRole('group', { name: 'Billeder fra spillet' });
+
+      fireEvent.pointerDown(track, { clientX: 300, pointerId: 1, isPrimary: true });
+      fireEvent.scroll(track);
+      fireEvent.pointerUp(track, { clientX: 100, pointerId: 1, isPrimary: true });
+      expect(screen.getByText('1 / 2')).toBeTruthy();
+    });
+
+    it('ignores scroll events while a programmatic scroll settles', () => {
+      vi.useFakeTimers();
+      try {
+        renderFinal(snapshot());
+        const track = screen.getByRole('group', { name: 'Billeder fra spillet' });
+        Object.defineProperty(track, 'clientWidth', { value: 300 });
+        Object.defineProperty(track, 'scrollLeft', { value: 0, writable: true });
+
+        fireEvent.keyDown(track, { key: 'ArrowRight' });
+        fireEvent.scroll(track); // still at 0 mid-scroll
+        expect(screen.getByText('2 / 2')).toBeTruthy();
+
+        fireEvent(track, new Event('scrollend'));
+        track.scrollLeft = 300;
+        fireEvent.scroll(track);
+        expect(screen.getByText('2 / 2')).toBeTruthy();
+
+        // The fallback timer also ends the settling.
+        fireEvent.keyDown(track, { key: 'ArrowLeft' });
+        act(() => void vi.advanceTimersByTime(1000));
+        track.scrollLeft = 300;
+        fireEvent.scroll(track);
+        expect(screen.getByText('2 / 2')).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('rounds a fractional accuracy', () => {
+      const snap = snapshot();
+      snap.finalResults!.replay[0]!.accuracyPercent = 66.666;
+      renderFinal(snap);
+      expect(screen.getByText('67 % gættede rigtigt')).toBeTruthy();
     });
 
     it('moves with the arrow keys and stays within bounds', () => {
@@ -107,6 +179,27 @@ describe('FinalResults', () => {
   });
 
   describe('host controls', () => {
+    it('puts Annullér before the destructive button and stays open when offline', () => {
+      const send = renderFinal(snapshot());
+      send.mockReturnValue(false);
+
+      fireEvent.click(screen.getByRole('button', { name: /Afslut & slet alle billeder/ }));
+      const names = within(screen.getByRole('alertdialog'))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      expect(names).toEqual(['Annullér', 'Ja, slet alt']);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ja, slet alt' }));
+      expect(screen.getByRole('alert').textContent).toMatch(/Ingen forbindelse/);
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+    });
+
+    it('gives a TV with host controls no play again or delete', () => {
+      renderFinal(snapshot('host-tv'));
+      expect(screen.getByText(/Venter på, at værten vælger/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Spil igen/ })).toBeNull();
+    });
+
     it('asks for confirmation before play again, then sends host_play_again', () => {
       const send = renderFinal(snapshot());
 

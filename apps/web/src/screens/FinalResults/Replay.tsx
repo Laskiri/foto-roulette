@@ -1,10 +1,12 @@
 import type { Player, ReplayItem, RoomCode } from '@foto-roulette/shared';
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { PlayerBadge } from '../../ui';
 import { formatSeconds, photoUrl } from './format';
 
 /** Horizontal distance in px that counts as a swipe. */
 export const SWIPE_THRESHOLD = 40;
+/** If `scrollend` never arrives (older browsers), stop ignoring scroll events after this. */
+const SETTLE_FALLBACK_MS = 700;
 
 /** *📸 Genvisning af billeder*: swipeable (scroll-snap, pointer events) and keyboard operable. */
 export function Replay({
@@ -18,27 +20,51 @@ export function Replay({
 }) {
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
-  const startX = useRef<number | null>(null);
+  /** The active mouse or pen drag. Touch is left to native scroll-snap. */
+  const gesture = useRef<{ id: number; x: number; y: number } | null>(null);
+  /** Set while a programmatic scroll settles: scroll events then carry no new information. */
+  const settling = useRef<number | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const last = replay.length - 1;
   const find = (id: string) => players.find((p) => p.id === id);
 
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
   if (replay.length === 0) return null;
+
+  const endSettling = () => {
+    clearTimeout(settleTimer.current);
+    settling.current = null;
+  };
 
   const goTo = (next: number) => {
     const clamped = Math.max(0, Math.min(last, next));
     setIndex(clamped);
     const el = track.current;
-    el?.scrollTo?.({ left: clamped * el.clientWidth, behavior: 'smooth' });
+    if (!el) return;
+    settling.current = clamped;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(endSettling, SETTLE_FALLBACK_MS);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    el.scrollTo?.({ left: clamped * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    startX.current = event.clientX;
+    if (event.pointerType === 'touch' || !event.isPrimary) return;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const onPointerUp = (event: PointerEvent) => {
-    if (startX.current === null) return;
-    const dx = event.clientX - startX.current;
-    startX.current = null;
-    if (Math.abs(dx) >= SWIPE_THRESHOLD) goTo(index + (dx < 0 ? 1 : -1));
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+    gesture.current = null;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) >= SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
+      goTo(index + (dx < 0 ? 1 : -1));
+    }
+  };
+  const clearGesture = () => {
+    gesture.current = null;
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowRight') goTo(index + 1);
@@ -48,10 +74,12 @@ export function Replay({
     else return;
     event.preventDefault();
   };
-  // Native touch scrolling moves the track itself: follow it.
+  // Native touch scrolling moves the track itself: follow it, except while we are scrolling it.
   const onScroll = () => {
+    clearGesture();
     const el = track.current;
-    if (el && el.clientWidth > 0) setIndex(Math.round(el.scrollLeft / el.clientWidth));
+    if (settling.current !== null || !el || el.clientWidth <= 0) return;
+    setIndex(Math.round(el.scrollLeft / el.clientWidth));
   };
 
   return (
@@ -67,7 +95,9 @@ export function Replay({
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (startX.current = null)}
+        onPointerCancel={clearGesture}
+        onPointerLeave={clearGesture}
+        onScrollEnd={endSettling}
         onScroll={onScroll}
       >
         {replay.map((item, i) => {
@@ -93,7 +123,7 @@ export function Replay({
                   Taget af {owner ? <PlayerBadge player={owner} /> : 'ukendt'}
                   {item.isPlanted && ' 🌱'}
                 </span>
-                <span>{item.accuracyPercent} % gættede rigtigt</span>
+                <span>{Math.round(item.accuracyPercent)} % gættede rigtigt</span>
                 <span>
                   {item.fastestGuesser && fastest ? (
                     <>

@@ -14,13 +14,24 @@ type Pending = 'play_again' | 'delete' | null;
 export function FinalResults({ snapshot }: ScreenProps) {
   const session = useSession();
   const [pending, setPending] = useState<Pending>(null);
+  const [failed, setFailed] = useState(false);
   const results = snapshot.finalResults;
   const you = snapshot.players.find((p) => p.id === snapshot.you?.playerId);
-  const isHost = you?.isHost === true || snapshot.hostControls;
+  // `hostControls` belongs to the TV and only allows pause, resume and next.
+  const isHost = you?.isHost === true;
 
   const confirm = () => {
-    session.send({ type: pending === 'delete' ? 'host_delete_room' : 'host_play_again' });
+    if (!pending) return;
+    const sent = session.send({
+      type: pending === 'delete' ? 'host_delete_room' : 'host_play_again',
+    });
+    setFailed(!sent);
+    if (sent) setPending(null);
+  };
+
+  const cancel = () => {
     setPending(null);
+    setFailed(false);
   };
 
   return (
@@ -45,11 +56,12 @@ export function FinalResults({ snapshot }: ScreenProps) {
                 ? 'Er du sikker? Rummet lukkes, og alle billeder slettes for altid.'
                 : 'Er du sikker? Alle billeder slettes, og I starter forfra med nye billeder.'}
             </p>
+            {failed && <p role="alert">Ingen forbindelse. Prøv igen, når du er online igen.</p>}
+            <Button variant="secondary" onClick={cancel}>
+              Annullér
+            </Button>
             <Button variant={pending === 'delete' ? 'primary' : 'highlight'} onClick={confirm}>
               {pending === 'delete' ? 'Ja, slet alt' : 'Ja, spil igen'}
-            </Button>
-            <Button variant="secondary" onClick={() => setPending(null)}>
-              Annullér
             </Button>
           </div>
         </Card>
