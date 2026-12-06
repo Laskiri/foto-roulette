@@ -2,7 +2,8 @@ import { playwright } from '@vitest/browser-playwright';
 import { defineProject, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config.ts';
 
-// Real-browser tests (Chromium via Playwright). Kept apart from the jsdom project in vitest.config.ts.
+// Real-browser tests via Playwright, run in Chromium, Firefox and WebKit. Kept apart from the jsdom
+// project in vitest.config.ts.
 export default mergeConfig(
   viteConfig,
   defineProject({
@@ -13,7 +14,7 @@ export default mergeConfig(
         enabled: true,
         headless: true,
         provider: playwright(),
-        instances: [{ browser: 'chromium' }],
+        instances: [{ browser: 'chromium' }, { browser: 'firefox' }, { browser: 'webkit' }],
       },
     },
   }),
