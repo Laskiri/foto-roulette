@@ -29,6 +29,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
 };
 
 const DEFAULT_PRUNE_INTERVAL_MS = MINUTE_MS;
+const DEFAULT_MAX_KEYS = 10_000;
 
 export interface RateLimiterOptions {
   /** Overrides single rules of `DEFAULT_RATE_LIMITS`. */
@@ -36,6 +37,11 @@ export interface RateLimiterOptions {
   clock?: Clock;
   /** How often keys without recent attempts are forgotten. */
   pruneIntervalMs?: number;
+  /**
+   * The most addresses tracked per limit. At capacity the address that was seen longest ago is
+   * forgotten, so a flood of distinct addresses cannot grow memory before the windows expire.
+   */
+  maxKeys?: number;
 }
 
 /**
@@ -80,22 +86,33 @@ class SlidingWindow {
 class KeyedWindows {
   private readonly windows = new Map<string, SlidingWindow>();
 
-  constructor(private readonly rule: RateLimitRule) {}
+  constructor(
+    private readonly rule: RateLimitRule,
+    private readonly maxKeys: number,
+  ) {}
 
   get size(): number {
     return this.windows.size;
   }
 
   isFull(key: string, now: number): boolean {
+    if (this.rule.max <= 0) return true;
     return this.windows.get(key)?.isFull(now) ?? false;
   }
 
   record(key: string, now: number): void {
     let window = this.windows.get(key);
-    if (!window) {
+    if (window) {
+      // Re-insert so the Map's iteration order is least recently used first.
+      this.windows.delete(key);
+    } else {
       window = new SlidingWindow(this.rule);
-      this.windows.set(key, window);
+      if (this.windows.size >= this.maxKeys) {
+        const oldest = this.windows.keys().next();
+        if (!oldest.done) this.windows.delete(oldest.value);
+      }
     }
+    this.windows.set(key, window);
     window.record(now);
   }
 
@@ -120,13 +137,14 @@ export class RateLimiter {
     limits,
     clock = systemClock,
     pruneIntervalMs = DEFAULT_PRUNE_INTERVAL_MS,
+    maxKeys = DEFAULT_MAX_KEYS,
   }: RateLimiterOptions = {}) {
     this.limits = { ...DEFAULT_RATE_LIMITS, ...limits };
     this.clock = clock;
     this.pruneIntervalMs = pruneIntervalMs;
-    this.creates = new KeyedWindows(this.limits.createPerIp);
-    this.joins = new KeyedWindows(this.limits.joinPerIp);
-    this.failedJoins = new KeyedWindows(this.limits.failedJoinPerIp);
+    this.creates = new KeyedWindows(this.limits.createPerIp, maxKeys);
+    this.joins = new KeyedWindows(this.limits.joinPerIp, maxKeys);
+    this.failedJoins = new KeyedWindows(this.limits.failedJoinPerIp, maxKeys);
     this.schedulePrune();
   }
 

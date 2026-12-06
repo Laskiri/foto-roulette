@@ -253,6 +253,33 @@ describe('configuration and memory', () => {
     expect(limiter.trackedKeys).toBe(0);
   });
 
+  it('caps tracked addresses before their windows expire, evicting the least recent', () => {
+    const { limiter, client } = setup({ maxKeys: 3 });
+
+    for (let host = 1; host <= 10; host += 1) client(`198.51.100.${host}`).create();
+    expect(limiter.trackedKeys).toBe(3);
+  });
+
+  it('refreshes the recency of an address that is seen again', () => {
+    const { client } = setup({
+      maxKeys: 2,
+      limits: { createPerIp: { max: 2, windowMs: 10 * MINUTE_MS } },
+    });
+    client('198.51.100.1').create();
+    client('198.51.100.2').create();
+    client('198.51.100.1').create(); // address 1 is now the most recent
+    client('198.51.100.3').create(); // evicts address 2
+
+    expect(client('198.51.100.1').create()).toBe('rate_limited'); // still tracked, 2 attempts
+  });
+
+  it('rejects everything when a rule allows no attempts', () => {
+    const { client } = setup({ limits: { createPerIp: { max: 0, windowMs: MINUTE_MS } } });
+
+    expect(client().create()).toBe('rate_limited');
+    expect(client('198.51.100.9').create()).toBe('rate_limited');
+  });
+
   it('keeps one prune timer and cancels it on close', () => {
     const { clock, limiter } = setup();
     expect(clock.pending).toBe(1);

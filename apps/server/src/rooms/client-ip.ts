@@ -5,16 +5,13 @@ import type { IncomingHttpHeaders } from 'node:http';
  * The address to rate-limit a client by.
  *
  * In production a cloudflared tunnel on the same machine forwards every request, so for a loopback
- * peer the proxy headers name the real client: `CF-Connecting-IP`, then the first
- * `X-Forwarded-For` entry. Any other peer could have written those headers itself, so only its
- * socket address counts.
+ * peer `CF-Connecting-IP` names the real client. Any other peer could have written that header
+ * itself, so only its socket address counts. `X-Forwarded-For` is deliberately not trusted.
  */
 export function clientIp(remoteAddress: string | undefined, headers: IncomingHttpHeaders): string {
   const peer = remoteAddress ?? 'unknown';
   if (!isLoopback(peer)) return peer;
-  return (
-    firstAddress(headers['cf-connecting-ip']) ?? firstAddress(headers['x-forwarded-for']) ?? peer
-  );
+  return firstAddress(headers['cf-connecting-ip']) ?? peer;
 }
 
 function isLoopback(address: string): boolean {

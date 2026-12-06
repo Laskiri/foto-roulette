@@ -18,10 +18,10 @@ describe('clientIp', () => {
     },
   );
 
-  it('falls back to the first X-Forwarded-For entry', () => {
-    const forwarded = { 'x-forwarded-for': ' 2001:DB8::9 , 10.0.0.1' };
+  it('does not trust X-Forwarded-For, even from a loopback peer', () => {
+    const forwarded = { 'x-forwarded-for': '2001:db8::9, 10.0.0.1' };
 
-    expect(clientIp('127.0.0.1', forwarded)).toBe('2001:db8::9');
+    expect(clientIp('127.0.0.1', forwarded)).toBe('127.0.0.1');
   });
 
   it.each([{}, { 'cf-connecting-ip': 'nonsense', 'x-forwarded-for': '' }])(
