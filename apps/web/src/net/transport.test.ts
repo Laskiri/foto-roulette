@@ -58,6 +58,25 @@ describe('createCredentialStore', () => {
     },
   );
 
+  it('prefers a newer value that storage refused over the older stored one', () => {
+    const older = { roomCode: 'ABCD', playerToken: 'older-token-of-16ch' };
+    const newer = { roomCode: 'K7P4', playerToken: 'newer-token-of-16ch' };
+    window.localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(older));
+    const store = createCredentialStore(() => ({
+      getItem: (key) => window.localStorage.getItem(key),
+      removeItem: (key) => window.localStorage.removeItem(key),
+      setItem() {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    }));
+
+    store.save(newer);
+    expect(store.load()).toEqual(newer);
+    store.clear('K7P4');
+    // The other room's entry was not ours to remove.
+    expect(store.load()).toEqual(older);
+  });
+
   it('only clears the credentials of the named room', () => {
     const store = createCredentialStore();
     store.save({ roomCode: 'K7P4', playerToken: 'a-token-of-16-chars' });

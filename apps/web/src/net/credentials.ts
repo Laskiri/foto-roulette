@@ -25,28 +25,35 @@ export function createCredentialStore(
   getStorage: () => StorageLike = () => window.localStorage,
 ): CredentialStore {
   let memory: Credentials | null = null;
+  /** True when the last save did not reach storage, which may then hold an older room. */
+  let unsaved = false;
 
-  function load(): Credentials | null {
+  function readStorage(): Credentials | null {
     try {
-      return parse(getStorage().getItem(CREDENTIALS_KEY)) ?? memory;
+      return parse(getStorage().getItem(CREDENTIALS_KEY));
     } catch {
-      return memory;
+      return null;
     }
   }
 
   return {
-    load,
+    load: () => (unsaved ? memory : (readStorage() ?? memory)),
     save(credentials) {
       memory = credentials;
       try {
         getStorage().setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+        unsaved = false;
       } catch {
         // The in-memory copy still covers reconnects within this page load.
+        unsaved = true;
       }
     },
     clear(roomCode) {
-      if (load()?.roomCode !== roomCode) return;
-      memory = null;
+      if (memory?.roomCode === roomCode) {
+        memory = null;
+        unsaved = false;
+      }
+      if (readStorage()?.roomCode !== roomCode) return;
       try {
         getStorage().removeItem(CREDENTIALS_KEY);
       } catch {

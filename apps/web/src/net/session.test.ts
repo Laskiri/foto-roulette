@@ -191,22 +191,39 @@ describe('reconnect', () => {
     expect(network.sockets).toHaveLength(3);
   });
 
-  it.each(['invalid_token', 'room_not_found', 'player_not_found', 'kicked'] as const)(
-    'forgets the membership when the rejoin fails with %s',
-    (code) => {
-      const { network, state } = online();
-      network.latest().drop();
-      vi.advanceTimersByTime(500);
-      network.latest().open();
+  it.each([
+    'invalid_token',
+    'room_not_found',
+    'player_not_found',
+    'wrong_phase',
+    'kicked',
+  ] as const)('forgets the membership when the rejoin fails with %s', (code) => {
+    const { network, state } = online();
+    network.latest().drop();
+    vi.advanceTimersByTime(500);
+    network.latest().open();
 
-      network.latest().receive(errorEvent(code));
-      vi.runAllTimers();
+    network.latest().receive(errorEvent(code));
+    vi.runAllTimers();
 
-      expect(state()).toMatchObject({ connection: 'idle', snapshot: null, lastError: { code } });
-      expect(stored()).toBeNull();
-      expect(network.sockets).toHaveLength(2);
-    },
-  );
+    expect(state()).toMatchObject({ connection: 'idle', snapshot: null, lastError: { code } });
+    expect(stored()).toBeNull();
+    expect(network.sockets).toHaveLength(2);
+  });
+
+  it('stops a TV join against a deleted room, keeping any stored token', () => {
+    window.localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+    const { network, session, state } = setup();
+    session.joinTv(MOCK_ROOM_CODE);
+    network.latest().open();
+
+    network.latest().receive(errorEvent('wrong_phase'));
+    vi.runAllTimers();
+
+    expect(network.sockets).toHaveLength(1);
+    expect(state()).toMatchObject({ connection: 'idle', lastError: { code: 'wrong_phase' } });
+    expect(stored()).not.toBeNull();
+  });
 
   it('keeps the membership and retries after a server error', () => {
     const { network, state } = online();
@@ -240,6 +257,7 @@ describe('reconnect', () => {
     network.latest().open();
 
     expect(network.latest().sent).toEqual([reconnect]);
+    expect(session.getPlayerToken()).toBe(MOCK_PLAYER_TOKEN);
     session.leave();
     expect(session.resume(MOCK_ROOM_CODE)).toBe(false);
   });
@@ -289,6 +307,22 @@ describe('page lifecycle', () => {
     unbind();
   });
 
+  it('replaces the socket when restored from the back/forward cache', () => {
+    const { network, unbind } = bound();
+    const pageShow = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+
+    pageShow(false);
+    expect(network.sockets).toHaveLength(1);
+    pageShow(true);
+    expect(network.sockets).toHaveLength(2);
+    expect(network.sockets[0]?.closed).toBe(true);
+
+    unbind();
+    pageShow(true);
+    expect(network.sockets).toHaveLength(2);
+  });
+
   it('replaces the socket when the network returns', () => {
     const { network, unbind } = bound();
 
@@ -297,6 +331,40 @@ describe('page lifecycle', () => {
     window.dispatchEvent(new Event('online'));
 
     expect(network.sockets).toHaveLength(2);
+  });
+});
+
+describe('getPlayerToken', () => {
+  it('returns the current membership token, which stays out of the room state', () => {
+    const { session, state } = online();
+
+    expect(session.getPlayerToken()).toBe(MOCK_PLAYER_TOKEN);
+    expect(session.getPlayerToken(MOCK_ROOM_CODE)).toBe(MOCK_PLAYER_TOKEN);
+    expect(session.getPlayerToken('ABCD')).toBeNull();
+    expect(JSON.stringify(state())).not.toContain(MOCK_PLAYER_TOKEN);
+
+    session.leave();
+    expect(session.getPlayerToken()).toBeNull();
+    expect(session.getPlayerToken(MOCK_ROOM_CODE)).toBeNull();
+  });
+
+  it('keeps this tab on its own token when another tab overwrites storage', () => {
+    const { session } = online();
+    window.localStorage.setItem(
+      CREDENTIALS_KEY,
+      JSON.stringify({ ...credentials, playerToken: 'another-tabs-token-1' }),
+    );
+
+    expect(session.getPlayerToken()).toBe(MOCK_PLAYER_TOKEN);
+  });
+
+  it('finds the stored token of a named room from a TV tab', () => {
+    window.localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+    const { session } = setup();
+
+    expect(session.getPlayerToken()).toBeNull();
+    expect(session.getPlayerToken(MOCK_ROOM_CODE)).toBe(MOCK_PLAYER_TOKEN);
+    expect(session.getPlayerToken('ABCD')).toBeNull();
   });
 });
 

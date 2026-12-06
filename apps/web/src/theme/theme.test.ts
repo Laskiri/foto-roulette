@@ -59,16 +59,34 @@ describe('Neon', () => {
   });
 });
 
+const HARD_CODED_COLOR =
+  /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklab|oklch)\(/i;
+
 describe('stylesheets and components', () => {
   const sources = import.meta.glob<string>(
     ['../**/*.{ts,tsx,css}', '!../theme/**', '!../**/*.test.{ts,tsx}'],
     { query: '?raw', import: 'default', eager: true },
   );
 
+  it.each([
+    '#fff',
+    '#fffa',
+    '#FF4D6D',
+    '#FF4D6D80',
+    'rgb(0 0 0)',
+    'rgba(0,0,0,1)',
+    'hsl(0 0% 0%)',
+    'hwb(0 0% 0%)',
+    'oklab(0.5 0 0)',
+    'oklch(0.5 0.1 200)',
+  ])('are checked for %s', (color) => {
+    expect(`color: ${color};`).toMatch(HARD_CODED_COLOR);
+  });
+
   it('never hard-code a colour', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(10);
     for (const [path, source] of Object.entries(sources)) {
-      expect(source, path).not.toMatch(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|\b(rgb|hsl)a?\(/i);
+      expect(source, path).not.toMatch(HARD_CODED_COLOR);
     }
   });
 });

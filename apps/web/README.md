@@ -21,6 +21,8 @@ Routes: `/` main menu, `/r/:code` player app (renders by `RoomPhase`), `/tv/:cod
   connection status, identity, last error, deletion reason and `serverOffsetMs` for countdowns.
 - Send commands with `useSession().send(…)`. It returns `false`, and drops the command, while
   offline. Create and join with `createRoom`, `joinRoom` or `joinTv`.
+- The player token (photo upload and delete, host TV) comes from `useSession().getPlayerToken()`,
+  never from `localStorage`. A TV tab asks with the room code: `getPlayerToken(code)`.
 - Photo picking is not a room phase: `PhotoSelect` is opened from the lobby while the room stays in
   `LOBBY`.
 - Style with `var(--color-…)`, `--gradient-…`, `--radius-…`, `--font-…`, `--space-…` and
