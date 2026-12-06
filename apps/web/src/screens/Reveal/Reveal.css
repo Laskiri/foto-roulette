@@ -1,0 +1,165 @@
+/* Reveal screen. Colours and sizes come from the theme variables only. */
+
+.reveal-round {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.reveal-banner {
+  margin: 0;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: var(--color-highlight);
+}
+
+.reveal-badge {
+  align-self: center;
+  margin: 0;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-weight: 800;
+}
+
+.result-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--color-surface);
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  animation: result-card-in 280ms ease-out;
+}
+
+.result-card-correct {
+  border-color: var(--color-success);
+}
+
+.result-card-wrong {
+  border-color: var(--color-primary);
+}
+
+.result-card-timeout {
+  border-color: var(--color-highlight);
+}
+
+.result-card-owner {
+  border-color: var(--color-accent);
+}
+
+.result-card-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.result-card-detail {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.points-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.points-breakdown-value {
+  color: var(--color-success-text);
+  font-family: var(--font-mono);
+}
+
+.vote-chips-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.vote-chips-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.vote-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vote-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.vote-chip-guessers {
+  padding-left: var(--space-sm);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.host-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--color-surface-inset);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.host-bar-label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.host-bar-countdown {
+  margin: 0;
+  color: var(--color-highlight);
+  font-weight: 700;
+}
+
+.host-bar-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+}
+
+@keyframes result-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-card {
+    animation: none;
+  }
+}
