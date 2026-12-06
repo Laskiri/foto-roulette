@@ -11,9 +11,10 @@ import { fileURLToPath, URL } from 'node:url';
 import { chromium } from 'playwright';
 import piexif from 'piexifjs';
 
-const OUTPUT = fileURLToPath(
-  new URL('../src/picker/sanitize/fixtures/exif-gps-orientation-6.jpg', import.meta.url),
-);
+const FIXTURES = new URL('../src/picker/sanitize/fixtures/', import.meta.url);
+const OUTPUT = fileURLToPath(new URL('exif-gps-orientation-6.jpg', FIXTURES));
+// The same picture as a PNG without metadata, for the truncated-PNG browser test.
+const PNG_OUTPUT = fileURLToPath(new URL('split-halves-1600x1200.png', FIXTURES));
 
 // Stored landscape (1600x1200). With orientation 6 it is displayed portrait (1200x1600).
 const STORED_WIDTH = 1600;
@@ -21,9 +22,10 @@ const STORED_HEIGHT = 1200;
 
 const browser = await chromium.launch();
 let baseDataUrl;
+let basePngDataUrl;
 try {
   const page = await browser.newPage();
-  baseDataUrl = await page.evaluate(
+  ({ jpeg: baseDataUrl, png: basePngDataUrl } = await page.evaluate(
     ([width, height]) => {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -41,10 +43,13 @@ try {
       context.lineTo(160, 0);
       context.lineTo(0, 160);
       context.fill();
-      return canvas.toDataURL('image/jpeg', 0.9);
+      return {
+        jpeg: canvas.toDataURL('image/jpeg', 0.9),
+        png: canvas.toDataURL('image/png'),
+      };
     },
     [STORED_WIDTH, STORED_HEIGHT],
-  );
+  ));
 } finally {
   await browser.close();
 }
@@ -81,4 +86,5 @@ const exif = {
 const withExif = piexif.insert(piexif.dump(exif), baseDataUrl);
 const base64 = withExif.slice(withExif.indexOf(',') + 1);
 await writeFile(OUTPUT, Buffer.from(base64, 'base64'));
-process.stdout.write(`Wrote ${OUTPUT}\n`);
+await writeFile(PNG_OUTPUT, Buffer.from(basePngDataUrl.split(',')[1], 'base64'));
+process.stdout.write(`Wrote ${OUTPUT} and ${PNG_OUTPUT}\n`);
