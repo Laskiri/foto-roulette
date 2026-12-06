@@ -1,0 +1,21 @@
+import type { RoomErrorCode } from '../store';
+
+const ERROR_TEXT: Record<RoomErrorCode, string> = {
+  invalid_message: 'Noget gik galt. Prøv igen.',
+  room_not_found: 'Rummet findes ikke.',
+  room_full: 'Rummet er fyldt.',
+  name_taken: 'Navnet er optaget. Vælg et andet.',
+  invalid_token: 'Din plads i rummet er udløbet. Deltag igen.',
+  not_host: 'Kun værten kan gøre det.',
+  wrong_phase: 'Det kan ikke lade sig gøre lige nu.',
+  player_not_found: 'Spilleren findes ikke.',
+  not_enough_players: 'Der er ikke spillere nok endnu.',
+  not_enough_photos: 'Der er ikke billeder nok endnu.',
+  kicked: 'Du er blevet fjernet fra rummet.',
+  internal_error: 'Serverfejl. Prøv igen om lidt.',
+  connection_lost: 'Forbindelsen blev afbrudt. Prøv igen.',
+};
+
+export function errorText(code: RoomErrorCode): string {
+  return ERROR_TEXT[code];
+}
