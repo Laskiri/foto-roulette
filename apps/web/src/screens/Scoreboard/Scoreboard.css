@@ -1,0 +1,160 @@
+/* Colours and spacing come from the theme. A row's player colour arrives as --player-fill and
+   --player-text, set by usePlayerColorStyle. */
+
+.scoreboard-round {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-weight: 700;
+}
+
+.scoreboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score-row {
+  display: grid;
+  grid-template-columns: 1.5rem 2.25rem minmax(0, 1fr) auto auto 2.5rem;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--tap-target);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 5px solid var(--player-fill);
+  border-radius: var(--radius-md);
+}
+
+.score-rank {
+  text-align: center;
+  font-weight: 900;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--player-fill);
+  color: var(--player-text);
+}
+
+.score-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-width: 0;
+}
+
+.score-name {
+  overflow-wrap: anywhere;
+  font-weight: 800;
+  color: var(--player-fill);
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--color-highlight-soft);
+  color: var(--color-highlight);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.score-total {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-delta {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-success-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-delta--none {
+  color: var(--color-text-muted);
+}
+
+.score-arrow {
+  min-width: 2.5rem;
+  text-align: right;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-arrow--up {
+  color: var(--color-success-text);
+  animation: arrow-pop 600ms ease-out both;
+}
+
+.score-arrow--down {
+  color: var(--color-primary);
+  animation: arrow-pop 600ms ease-out both;
+}
+
+.score-arrow--same {
+  color: var(--color-text-muted);
+}
+
+@keyframes arrow-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.host-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: auto;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.host-status {
+  margin: 0;
+  min-height: 1.25rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+}
+
+.host-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: var(--space-sm);
+}
+
+.host-buttons .button {
+  padding-inline: var(--space-md);
+}
+
+/* Nothing animates for players who ask for less motion. Rows jump instead, see useRankAnimation. */
+@media (prefers-reduced-motion: reduce) {
+  .score-arrow--up,
+  .score-arrow--down {
+    animation: none;
+  }
+}
