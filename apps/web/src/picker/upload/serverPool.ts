@@ -1,5 +1,5 @@
 // Keeps the player's photos on the server in step with the selection in the picker.
-import type { OwnPhoto } from '@foto-roulette/shared';
+import type { OwnPhoto, PhotoId } from '@foto-roulette/shared';
 import { createLimiter } from '../sanitize/limit';
 import type { PickedPhoto } from '../usePhotoPicker';
 import { UploadError, type UploadErrorCode, type UploadTransport } from './transport';
@@ -54,14 +54,15 @@ const never = () => false;
  * Remembers which picked photos are on the server. Photo ids of the picker are never reused, so an
  * id identifies one blob for good.
  *
- * CONTRACT-GAP: uploads carry no idempotency key and there is no endpoint listing the player's
- * photos. If the response to a successful upload is lost, the retry stores a second copy that this
- * client cannot know about, and so cannot delete.
+ * Uploads carry no idempotency key, so if the response to a successful upload is lost, the retry
+ * stores a second copy. `reconcile` finds such strays in the server's list of the player's own
+ * photos (`RoomSnapshot.you.photos`) and deletes them.
  */
 export class ServerPool {
   readonly #stored = new Map<number, OwnPhoto>();
   readonly #deleting = new Map<number, Promise<UploadErrorCode | null>>();
 
+  readonly #strays = new Set<PhotoId>();
   readonly #deleteLimit = createLimiter(UPLOAD_CONCURRENCY);
 
   /** How many of `photos` are on the server. */
@@ -84,14 +85,46 @@ export class ServerPool {
     );
   }
 
+  /**
+   * Deletes the photos the server lists for this player that the pool does not know about. Call it
+   * only while no upload is under way, or a photo whose response has not arrived yet looks like a
+   * stray. Returns the first error, or `null`.
+   */
+  async reconcile(
+    serverPhotos: readonly OwnPhoto[],
+    transport: UploadTransport,
+  ): Promise<UploadErrorCode | null> {
+    const known = new Set([...this.#stored.values()].map((photo) => photo.photoId));
+    const strays = serverPhotos
+      .map((photo) => photo.photoId)
+      .filter((photoId) => !known.has(photoId) && !this.#strays.has(photoId));
+    const errors = await Promise.all(
+      strays.map((photoId) => {
+        this.#strays.add(photoId);
+        return this.#deleteLimit(async (): Promise<UploadErrorCode | null> => {
+          try {
+            await withRetry(() => transport.delete(photoId), never);
+            return null;
+          } catch (error) {
+            const code = errorCode(error);
+            return code === 'photo_not_found' ? null : code;
+          }
+        }).finally(() => {
+          this.#strays.delete(photoId);
+        });
+      }),
+    );
+    return errors.find((error) => error !== null) ?? null;
+  }
+
   /** Makes the server hold exactly `photos`: deletes what is stale, then uploads what is missing. */
   async sync(
     photos: readonly PoolPhoto[],
     { transport, onProgress, isCancelled = never }: SyncOptions,
   ): Promise<SyncResult> {
     const wanted = new Map(photos.map((photo) => [photo.id, photo.planted]));
-    // CONTRACT-GAP: the planted flag of an uploaded photo cannot be changed, so a photo whose flag
-    // changed is deleted and uploaded again.
+    // The planted flag of an uploaded photo cannot be changed, so a photo whose flag changed is
+    // deleted and uploaded again.
     const stale = [...this.#stored].filter(([id, stored]) => wanted.get(id) !== stored.planted);
     const deleteError = await this.#remove(
       stale.map(([id]) => id),

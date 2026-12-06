@@ -190,6 +190,27 @@ describe('uploading', () => {
     expect(onReady).toHaveBeenCalledWith(true);
   });
 
+  it('deletes the stray copy of a retried upload once the server lists it', async () => {
+    mock.upload.mockImplementationOnce((blob, { planted }) => {
+      mock.store(blob, planted);
+      return Promise.reject(new UploadError('network'));
+    });
+    const { change } = await setup();
+    await ready();
+    expect(mock.server.size).toBe(7);
+
+    change({
+      serverPhotos: [...mock.server].map(([photoId, entry]) => ({
+        photoId,
+        planted: entry.planted,
+      })),
+    });
+    await flush();
+
+    expect(mock.server.size).toBe(6);
+    expect(serverNames()).toHaveLength(6);
+  });
+
   it.each([...HttpErrorCodeSchema.options, 'network', 'invalid_response'] as const)(
     'explains %s in Danish for each failed photo',
     async (code) => {

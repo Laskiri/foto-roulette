@@ -1,3 +1,4 @@
+import type { OwnPhoto } from '@foto-roulette/shared';
 import { PhotoPicker } from './PhotoPicker';
 import './PhotoPicker.css';
 import { PhotoThumbnail } from './PhotoThumbnail';
@@ -14,6 +15,12 @@ export interface PhotoSubmissionProps {
    * pool. The screen that mounts this (#39) sends the WS `ready` event with this value.
    */
   onReady: (ready: boolean) => void;
+  /**
+   * The player's own photos as the server lists them (`RoomSnapshot.you.photos`). Photos listed
+   * here that this component did not upload successfully, such as the stray copy of a retried
+   * upload, are deleted. The screen that mounts this (#39) passes it from the room snapshot.
+   */
+  serverPhotos?: readonly OwnPhoto[];
   settings?: Partial<PickerSettings>;
   limits?: Partial<PickerLimits>;
   rng?: Rng;
@@ -26,6 +33,7 @@ export interface PhotoSubmissionProps {
 export function PhotoSubmission({
   transport,
   onReady,
+  serverPhotos,
   settings,
   limits,
   rng,
@@ -33,7 +41,13 @@ export function PhotoSubmission({
   const config = resolveConfig(limits, settings);
   const { minPhotos } = config.limits;
   const { selection, phase, deleteError, selectionChanged, upload, continueAnyway, edit } =
-    usePhotoUpload({ transport, onReady, minPhotos, plantMode: config.settings.plantMode });
+    usePhotoUpload({
+      transport,
+      onReady,
+      minPhotos,
+      plantMode: config.settings.plantMode,
+      serverPhotos,
+    });
 
   const uploading = phase.name === 'uploading';
   const ready = phase.name === 'ready';

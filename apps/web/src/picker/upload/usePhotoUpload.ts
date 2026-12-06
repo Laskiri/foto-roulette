@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { OwnPhoto } from '@foto-roulette/shared';
 import type { PickerSelection } from '../usePhotoPicker';
 import { ServerPool, type PoolPhoto, type UploadFailure, type UploadProgress } from './serverPool';
 import type { UploadErrorCode, UploadTransport } from './transport';
@@ -14,6 +15,8 @@ export interface PhotoUploadOptions {
   onReady: (ready: boolean) => void;
   minPhotos: number;
   plantMode: boolean;
+  /** The player's own photos on the server (`RoomSnapshot.you.photos`), if the screen has them. */
+  serverPhotos?: readonly OwnPhoto[] | undefined;
 }
 
 /** Drives the upload of the picker's selection and the ready state that follows it. */
@@ -57,6 +60,16 @@ export function usePhotoUpload(options: PhotoUploadOptions) {
     },
     [pool],
   );
+
+  // Deletes server photos the pool does not know about, such as the copy a retried upload leaves
+  // behind when its first response was lost. Runs when the list changes and when an upload ends.
+  const serverPhotos = options.serverPhotos;
+  useEffect(() => {
+    if (!serverPhotos || phase.name === 'uploading' || busy.current) return;
+    void pool.reconcile(serverPhotos, latest.current.transport).then((error) => {
+      if (error !== null && mounted.current) setDeleteError(error);
+    });
+  }, [serverPhotos, phase.name, pool]);
 
   const becomeReady = (uploaded: number) => {
     setPhase({ name: 'ready', uploaded });

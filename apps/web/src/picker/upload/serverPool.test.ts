@@ -165,4 +165,50 @@ describe('ServerPool', () => {
 
     expect(upload).toHaveBeenCalledOnce();
   });
+
+  describe('reconcile', () => {
+    it('deletes server photos the pool does not know about and keeps the rest', async () => {
+      const { photos, pool, sync, store, remove, server, transport } = setup();
+      await sync(photos.slice(0, 2));
+      const stray = store(new Blob(['stray']), false).photo;
+
+      const error = await pool.reconcile(
+        [...[...server].map(([photoId, e]) => ({ photoId, planted: e.planted }))],
+        transport,
+      );
+
+      expect(error).toBeNull();
+      expect(remove.mock.calls.map(([id]) => id)).toEqual([stray.photoId]);
+      expect(server.size).toBe(2);
+    });
+
+    it('deletes the copy a retry leaves behind when the first response was lost', async () => {
+      const { upload, store, photos, pool, transport, server } = setup();
+      upload.mockImplementationOnce((blob, { planted }) => {
+        store(blob, planted);
+        return Promise.reject(new UploadError('network'));
+      });
+
+      await pool.sync(photos.slice(0, 1), { transport });
+      expect(server.size).toBe(2);
+      await pool.reconcile(
+        [...server].map(([photoId, e]) => ({ photoId, planted: e.planted })),
+        transport,
+      );
+
+      expect(server.size).toBe(1);
+    });
+
+    it('treats a photo that is already gone as deleted and reports other errors', async () => {
+      const { remove, pool, transport } = setup();
+      remove.mockImplementation((photoId) =>
+        Promise.reject(new UploadError(photoId === 'a' ? 'photo_not_found' : 'internal_error')),
+      );
+
+      expect(await pool.reconcile([{ photoId: 'a', planted: false }], transport)).toBeNull();
+      expect(await pool.reconcile([{ photoId: 'b', planted: false }], transport)).toBe(
+        'internal_error',
+      );
+    });
+  });
 });
