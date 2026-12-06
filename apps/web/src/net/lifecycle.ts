@@ -17,10 +17,16 @@ export function bindPageLifecycle(
   };
   // A network change leaves the old socket dead, however briefly we were away.
   const onOnline = () => session.wake(Number.POSITIVE_INFINITY);
+  // Restored from the back/forward cache: the socket was frozen along with the page.
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) session.wake(Number.POSITIVE_INFINITY);
+  };
   page.addEventListener('visibilitychange', onVisibility);
   host.addEventListener('online', onOnline);
+  host.addEventListener('pageshow', onPageShow);
   return () => {
     page.removeEventListener('visibilitychange', onVisibility);
     host.removeEventListener('online', onOnline);
+    host.removeEventListener('pageshow', onPageShow);
   };
 }

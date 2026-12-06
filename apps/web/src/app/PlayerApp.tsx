@@ -20,8 +20,12 @@ function Room({ roomCode }: { roomCode: RoomCode }) {
     session.resume(roomCode);
   }, [session, roomCode]);
 
-  if (snapshot?.roomCode === roomCode && identity?.role === 'player') {
-    return <PhaseScreen snapshot={snapshot} />;
+  if (snapshot && identity?.role === 'player') {
+    if (snapshot.roomCode === roomCode) return <PhaseScreen snapshot={snapshot} />;
+    // A member of another room, e.g. after creating one from an expired link: go there.
+    if (snapshot.phase !== 'ROOM_DELETED') {
+      return <Navigate to={`/r/${snapshot.roomCode}`} replace />;
+    }
   }
   if (connection === 'reconnecting') {
     return <Screen title="Et øjeblik…" />;

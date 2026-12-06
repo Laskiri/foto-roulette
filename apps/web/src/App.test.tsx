@@ -97,6 +97,38 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Lobby');
   });
 
+  it('follows the player into a room created from an expired link', async () => {
+    const { network, session } = offline();
+    const router = renderAt('/r/ABCD', session);
+    expect(await screen.findByText('Deltag i rum ABCD')).toBeTruthy();
+
+    act(() => {
+      session.createRoom({ name: 'Sofie', emoji: '🦊' });
+      network.latest().open();
+      network.latest().receive({
+        type: 'room_joined',
+        role: 'player',
+        playerId: 'p1',
+        playerToken: MOCK_PLAYER_TOKEN,
+        snapshot: mockSnapshot('LOBBY'),
+      });
+    });
+
+    expect(await heading('Lobby')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/r/K7P4');
+  });
+
+  it('does not pull the player back into a deleted room', async () => {
+    const session = createMockSession('ROOM_DELETED');
+    const router = renderAt('/r/K7P4', session);
+    expect(await heading('Rummet er slettet')).toBeTruthy();
+
+    await act(() => router.navigate('/r/ABCD'));
+
+    expect(await screen.findByText('Deltag i rum ABCD')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/r/ABCD');
+  });
+
   it('opens photo picking from the lobby and returns', async () => {
     renderAt('/r/K7P4', createMockSession('LOBBY'));
 

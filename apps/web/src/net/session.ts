@@ -36,6 +36,12 @@ export interface RoomSession {
   joinTv(roomCode: RoomCode, playerToken?: PlayerToken): void;
   /** Rejoins with the stored token. Returns false when there is none for `roomCode`. */
   resume(roomCode: RoomCode): boolean;
+  /**
+   * The secret player token, for photo upload and delete and for opening a TV with host controls.
+   * Never put it in the room state or a log. Without `roomCode` it is the current player's token;
+   * with it, the one held or stored for that room, which is how a TV tab finds the host's token.
+   */
+  getPlayerToken(roomCode?: RoomCode): PlayerToken | null;
   /** Returns false, and drops the command, while offline. */
   send(command: RoomCommand): boolean;
   /** Call when the page becomes visible again or the network returns. */
@@ -122,7 +128,8 @@ export function createRoomSession({ transport, credentials }: RoomSessionOptions
       }
       setConnection('online');
     } else if (event.type === 'room_deleted') {
-      const roomCode = currentRoomCode();
+      // As in `forget`, a TV never owns the stored token.
+      const roomCode = target.kind === 'player' ? target.credentials.roomCode : undefined;
       if (roomCode) credentials.clear(roomCode);
       stop();
     } else if (event.type === 'error') {
@@ -140,7 +147,10 @@ export function createRoomSession({ transport, credentials }: RoomSessionOptions
       return;
     } else if (target.kind === 'entry') {
       stop();
-    } else if (['invalid_token', 'room_not_found', 'player_not_found'].includes(code)) {
+    } else if (
+      // `wrong_phase` answers a join only when the room is deleted.
+      ['invalid_token', 'room_not_found', 'player_not_found', 'wrong_phase'].includes(code)
+    ) {
       forget();
     } else {
       // Possibly temporary: keep the membership and try again later.
@@ -192,6 +202,16 @@ export function createRoomSession({ transport, credentials }: RoomSessionOptions
       if (stored?.roomCode !== roomCode) return false;
       start({ kind: 'player', credentials: stored });
       return true;
+    },
+    getPlayerToken(roomCode) {
+      // A membership's own token wins: another tab may have overwritten the stored one.
+      if (target?.kind === 'player') {
+        const own = target.credentials;
+        if (roomCode === undefined || roomCode === own.roomCode) return own.playerToken;
+      }
+      if (roomCode === undefined) return null;
+      const stored = credentials.load();
+      return stored?.roomCode === roomCode ? stored.playerToken : null;
     },
     send(command) {
       return store.getState().connection === 'online' && client.send(command);
