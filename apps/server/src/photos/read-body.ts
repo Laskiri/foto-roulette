@@ -1,7 +1,7 @@
 // Reads a request body into memory with a hard size limit. Nothing is ever spooled to disk.
 import type { Readable } from 'node:stream';
 
-/** Bytes of an oversize body that are read and thrown away so the client still gets the response. */
+/** Bytes of a rejected body that are read and thrown away so the client still gets the response. */
 const MAX_DISCARDED_BYTES = 8 * 1024 * 1024;
 
 export type ReadBodyResult =
@@ -9,7 +9,8 @@ export type ReadBodyResult =
 
 /**
  * Collects `stream` into a single Buffer of at most `maxBytes`. Stops as soon as the limit is
- * crossed, when `signal` aborts or when the stream fails, and then keeps none of the bytes.
+ * crossed, when `signal` aborts or when the stream fails, and then keeps none of the bytes. After a
+ * failure the caller disposes of the rest with `discardRest`.
  */
 export function readBody(
   stream: Readable,
@@ -24,7 +25,6 @@ export function readBody(
       stream.off('data', onData).off('end', onEnd).off('close', onAbort);
       signal.removeEventListener('abort', onAbort);
       chunks.length = 0;
-      if (!result.ok) discardRest(stream, size);
       resolve(result);
     };
     const onData = (chunk: Buffer): void => {
@@ -55,13 +55,19 @@ export function readBody(
   });
 }
 
-/** Lets the rest of a rejected body drain, up to a cap. */
-export function discardRest(stream: Readable, alreadyRead = 0): void {
-  let size = alreadyRead;
+/**
+ * Reads and throws away the rest of a rejected body. Destroys the stream, and with it the
+ * connection, if the body is too long or has not ended within `timeoutMs`.
+ */
+export function discardRest(stream: Readable, timeoutMs: number): void {
+  let size = 0;
+  const timer = setTimeout(() => stream.destroy(), timeoutMs);
+  const stop = (): void => clearTimeout(timer);
   stream.on('data', (chunk: Buffer) => {
     size += chunk.length;
     if (size > MAX_DISCARDED_BYTES) stream.destroy();
   });
+  stream.on('end', stop).on('close', stop);
   stream.on('error', () => {});
   stream.resume();
 }

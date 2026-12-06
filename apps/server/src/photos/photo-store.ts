@@ -53,7 +53,12 @@ export class PhotoStore {
   readonly #rooms = new Map<RoomCode, RoomMediaStore>();
   readonly #pending = new Set<PendingUpload>();
 
-  /** `null` if the player's stored and in-progress uploads already fill the limit. */
+  /**
+   * `null` if the player's stored and in-progress uploads already fill the limit.
+   *
+   * A player has at most one planted photo: committing a planted photo moves the flag to it, and
+   * the earlier one stays as an ordinary photo.
+   */
   reserveUpload(code: RoomCode, playerId: PlayerId): UploadReservation | null {
     let used = this.countPlayerPhotos(code, playerId);
     for (const upload of this.#pending) {
@@ -129,6 +134,12 @@ export class PhotoStore {
     if (!room) {
       room = new RoomMediaStore();
       this.#rooms.set(code, room);
+    }
+    if (photo.planted) {
+      for (const other of room.listByOwner(playerId)) {
+        // Replacing the entry of an existing key keeps the upload order.
+        if (other.planted) room.photos.set(other.photoId, { ...other, planted: false });
+      }
     }
     const stored: StoredPhoto = {
       ...photo,

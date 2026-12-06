@@ -9,6 +9,7 @@ import {
   RoomCodeSchema,
   type HttpErrorCode,
   type HttpErrorResponse,
+  type OwnPhoto,
   type PhotoDeleteResponse,
   type PhotoUploadResponse,
   type PlayerId,
@@ -58,8 +59,7 @@ const LIMIT_REACHED = failure(
   `A player may upload at most ${MAX_UPLOAD_PHOTOS} photos`,
 );
 const INVALID_QUERY = failure(400, 'invalid_request', 'Invalid query string');
-// CONTRACT-GAP: `HttpErrorCode` has no code for an upload that was cancelled or timed out.
-const CANCELLED = failure(400, 'invalid_request', 'The upload was cancelled or timed out');
+const CANCELLED = failure(400, 'upload_aborted', 'The upload was cancelled or timed out');
 
 function sendFailure(reply: FastifyReply, { status, code, message }: Failure): FastifyReply {
   const body: HttpErrorResponse = { error: { code, message } };
@@ -89,6 +89,26 @@ function authorize(
   return { ok: true, code: code.data, playerId: player.playerId };
 }
 
+/** Whether the request announced a body that has not arrived completely. */
+function hasPendingBody({ raw }: FastifyRequest): boolean {
+  const { 'content-length': length, 'transfer-encoding': encoding } = raw.headers;
+  return !raw.complete && (encoding !== undefined || Number(length) > 0);
+}
+
+/** Tells the rooms what the player's photos are now, and returns them. */
+function publishPhotos(
+  roomAccess: RoomAccess,
+  store: PhotoStore,
+  code: RoomCode,
+  playerId: PlayerId,
+): OwnPhoto[] {
+  const photos = store
+    .listPlayerPhotos(code, playerId)
+    .map(({ photoId, planted }) => ({ photoId, planted }));
+  roomAccess.setPlayerPhotos(code, playerId, photos);
+  return photos;
+}
+
 export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
   app,
   { roomAccess, store, uploadTimeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS },
@@ -115,11 +135,27 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
     return sendFailure(reply, failure(500, 'internal_error', 'Internal error'));
   });
 
-  const unsubscribe = roomAccess.onRoomDeleted((code) => {
-    store.deleteRoom(code);
+  // A rejected request may still be sending its body: read it away within limits, so that it is
+  // neither kept in memory nor able to hold the connection open.
+  app.addHook('onSend', (request, reply, payload, next) => {
+    // The client is still pushing more than is allowed: do not reuse the connection.
+    if (reply.statusCode === 413) void reply.header('connection', 'close');
+    if (reply.statusCode >= 400 && hasPendingBody(request)) {
+      discardRest(request.raw, uploadTimeoutMs);
+    }
+    next(null, payload);
   });
+
+  const unsubscribes = [
+    roomAccess.onRoomDeleted((code) => {
+      store.deleteRoom(code);
+    }),
+    roomAccess.onPlayerRemoved((code, playerId) => {
+      store.deletePlayer(code, playerId);
+    }),
+  ];
   app.addHook('onClose', (_instance, closed) => {
-    unsubscribe();
+    for (const unsubscribe of unsubscribes) unsubscribe();
     store.clear();
     closed();
   });
@@ -132,7 +168,6 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
     if (!query.success) return sendFailure(reply, INVALID_QUERY);
 
     if (Number(request.headers['content-length']) > MAX_PHOTO_BYTES) {
-      discardRest(request.raw);
       return sendFailure(reply, TOO_LARGE);
     }
 
@@ -159,9 +194,10 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
         return sendFailure(reply, after.ok ? CANCELLED : after.failure);
       }
 
+      const photos = publishPhotos(roomAccess, store, before.code, before.playerId);
       const response: PhotoUploadResponse = {
         photo: { photoId: photo.photoId, planted: photo.planted },
-        photoCount: store.countPlayerPhotos(before.code, before.playerId),
+        photoCount: photos.length,
       };
       return reply.code(201).send(response);
     } finally {
@@ -171,6 +207,8 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
 
   app.delete<{ Params: { code: string; photoId: string } }>(
     '/api/rooms/:code/photos/:photoId',
+    // The URL holds a photo id, which must not appear in the info-level request log.
+    { logLevel: 'warn' },
     (request, reply) => {
       const auth = authorize(roomAccess, request);
       if (!auth.ok) return sendFailure(reply, auth.failure);
@@ -181,9 +219,10 @@ export const photoRoutes: FastifyPluginCallback<PhotoRoutesOptions> = (
       if (photo.ownerId !== auth.playerId) return sendFailure(reply, NOT_OWNER);
 
       store.deletePhoto(auth.code, photo.photoId);
+      const photos = publishPhotos(roomAccess, store, auth.code, auth.playerId);
       const response: PhotoDeleteResponse = {
         deletedPhotoId: photo.photoId,
-        photoCount: store.countPlayerPhotos(auth.code, auth.playerId),
+        photoCount: photos.length,
       };
       return reply.send(response);
     },

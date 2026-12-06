@@ -71,6 +71,24 @@ describe('PhotoStore', () => {
     expect(store.stats()).toEqual({ rooms: 0, photos: 0, bytes: 0 });
   });
 
+  it('moves the planted flag to the latest planted photo of the player', () => {
+    const store = new PhotoStore();
+    const plant = (playerId: string) =>
+      store.reserveUpload(ROOM, playerId)?.commit({ ...photo(), planted: true });
+    const first = plant('anna');
+    const other = plant('bo');
+    const ordinary = add(store, ROOM, 'anna');
+
+    const second = plant('anna');
+
+    expect(store.listPlayerPhotos(ROOM, 'anna').map((p) => [p.photoId, p.planted])).toEqual([
+      [first?.photoId, false],
+      [ordinary.photoId, false],
+      [second?.photoId, true],
+    ]);
+    expect(store.getPhoto(ROOM, other?.photoId ?? '')?.planted).toBe(true);
+  });
+
   it('counts uploads in progress towards the limit', () => {
     const store = new PhotoStore();
     const reservations = Array.from({ length: MAX_UPLOAD_PHOTOS }, () =>

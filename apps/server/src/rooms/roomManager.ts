@@ -3,9 +3,11 @@ import {
   AVATAR_EMOJIS,
   DEFAULT_ROOM_SETTINGS,
   MAX_PLAYERS,
+  MIN_UPLOAD_PHOTOS,
   PLAYER_COLOR_COUNT,
   type AvatarEmoji,
   type ColorIndex,
+  type OwnPhoto,
   type PlayerId,
   type PlayerName,
   type PlayerToken,
@@ -15,6 +17,7 @@ import {
   type RoomSettings,
   type RoomSettingsPatch,
 } from '@foto-roulette/shared';
+import type { RoomAccess } from '../photos/room-access.js';
 import { systemClock, type Clock } from './clock.js';
 import { RoomError } from './errors.js';
 import { createPlayerId, createPlayerToken, createRoomCode } from './ids.js';
@@ -54,7 +57,7 @@ export type PlayerRemovedListener = (code: RoomCode, playerId: PlayerId) => void
  * Owns every room. Methods that change a room send the resulting events to its connected players,
  * and throw a `RoomError` when the change is not allowed.
  */
-export class RoomManager {
+export class RoomManager implements RoomAccess {
   private readonly rooms = new Map<RoomCode, Room>();
   private readonly roomDeletedListeners = new Set<RoomDeletedListener>();
   private readonly playerRemovedListeners = new Set<PlayerRemovedListener>();
@@ -126,15 +129,41 @@ export class RoomManager {
     this.broadcastSnapshot(room);
   }
 
+  /** Marks the player's photo pool as ready, or reopens it. */
+  setReady(code: RoomCode, playerId: PlayerId, ready: boolean): void {
+    const room = this.requireRoom(code);
+    requireLobby(room);
+    const player = requirePlayer(room, playerId);
+    if (ready && player.photos.length < MIN_UPLOAD_PHOTOS) {
+      throw new RoomError('not_enough_photos', `Upload at least ${MIN_UPLOAD_PHOTOS} photos first`);
+    }
+
+    player.photosReady = ready;
+    this.broadcastSnapshot(room);
+  }
+
+  /** Records the player's uploads after a change, which also un-readies them. For the photo API. */
+  setPlayerPhotos(code: RoomCode, playerId: PlayerId, photos: readonly OwnPhoto[]): void {
+    const room = this.requireRoom(code);
+    const player = requirePlayer(room, playerId);
+
+    player.photos = [...photos];
+    player.photosReady = false;
+    this.broadcastSnapshot(room);
+  }
+
   /** Removes a disconnected player, which also revokes their token. */
   kickPlayer(code: RoomCode, actorId: PlayerId, targetId: PlayerId): void {
     const room = this.requireRoom(code);
     requireHost(room, actorId);
     requireLobby(room);
     const target = requirePlayer(room, targetId);
+    // A room must never lose its host this way, not even one who is disconnected.
+    if (target.id === room.hostId) {
+      throw new RoomError('invalid_message', 'The host cannot kick themselves');
+    }
     if (target.connection !== null) {
-      // CONTRACT-GAP: `ErrorCodeSchema` has no code for kicking a connected player.
-      throw new RoomError('invalid_message', 'Only disconnected players can be kicked');
+      throw new RoomError('player_still_connected', 'Only disconnected players can be kicked');
     }
 
     room.players.delete(target.id);

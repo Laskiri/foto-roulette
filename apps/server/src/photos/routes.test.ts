@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -10,12 +11,12 @@ import {
   PhotoDeleteResponseSchema,
   PhotoUploadResponseSchema,
   PLAYER_TOKEN_HEADER,
+  type OwnPhoto,
   type RoomCode,
   type RoomPhase,
 } from '@foto-roulette/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildApp } from '../app.js';
 import { PhotoStore } from './photo-store.js';
 import type { RoomAccess } from './room-access.js';
 import { photoRoutes } from './routes.js';
@@ -33,6 +34,8 @@ class FakeRoomAccess implements RoomAccess {
     [BO, 'bo'],
   ]);
   readonly listeners = new Set<(code: RoomCode) => void>();
+  readonly removalListeners = new Set<(code: RoomCode, playerId: string) => void>();
+  readonly photos = new Map<string, readonly OwnPhoto[]>();
 
   authenticatePlayer(code: RoomCode, token: string) {
     const playerId = this.rooms.has(code) ? this.players.get(token) : undefined;
@@ -48,6 +51,21 @@ class FakeRoomAccess implements RoomAccess {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  setPlayerPhotos(_code: RoomCode, playerId: string, photos: readonly OwnPhoto[]) {
+    this.photos.set(playerId, photos);
+  }
+
+  onPlayerRemoved(listener: (code: RoomCode, playerId: string) => void) {
+    this.removalListeners.add(listener);
+    return () => {
+      this.removalListeners.delete(listener);
+    };
+  }
+
+  removePlayer(code: RoomCode, playerId: string) {
+    for (const listener of this.removalListeners) listener(code, playerId);
   }
 
   deleteRoom(code: RoomCode) {
@@ -146,10 +164,26 @@ describe('POST /api/rooms/:code/photos', () => {
     expect(store.getPhoto(ROOM, photo.photoId)?.data.equals(body)).toBe(true);
   });
 
-  it('marks planted photos', async () => {
-    const response = await upload({ url: `${UPLOAD_URL}?planted=true` });
+  it('marks planted photos, keeping at most one per player', async () => {
+    const url = `${UPLOAD_URL}?planted=true`;
+    const first = await uploadedId({ url });
 
-    expect(PhotoUploadResponseSchema.parse(response.json()).photo.planted).toBe(true);
+    const second = PhotoUploadResponseSchema.parse((await upload({ url })).json());
+
+    expect(second.photo.planted).toBe(true);
+    expect(access.photos.get('anna')).toEqual([
+      { photoId: first, planted: false },
+      { photoId: second.photo.photoId, planted: true },
+    ]);
+  });
+
+  it('tells the rooms about the player’s photos after each change', async () => {
+    const photoId = await uploadedId();
+    expect(access.photos.get('anna')).toEqual([{ photoId, planted: false }]);
+
+    await remove(photoId);
+
+    expect(access.photos.get('anna')).toEqual([]);
   });
 
   it('rejects an unknown query parameter', async () => {
@@ -311,12 +345,21 @@ describe('room deletion and shutdown', () => {
     expect(store.stats()).toEqual(EMPTY);
   });
 
+  it('leaves zero entries when the only player with photos is removed', async () => {
+    await upload();
+
+    access.removePlayer(ROOM, 'anna');
+
+    expect(store.stats()).toEqual(EMPTY);
+  });
+
   it('unsubscribes and drops all photos when the app closes', async () => {
     await upload();
 
     await app.close();
 
     expect(access.listeners.size).toBe(0);
+    expect(access.removalListeners.size).toBe(0);
     expect(store.stats()).toEqual(EMPTY);
   });
 });
@@ -389,6 +432,34 @@ describe('streaming uploads over a socket', () => {
     expect(status).toBe(413);
   });
 
+  it.each([
+    ['an oversize body', 413, ANNA, MAX_PHOTO_BYTES + 1, 'close'],
+    ['a bad token', 401, 'unknown-token-0123456', 1000, 'keep-alive'],
+  ])(
+    'drops the connection of a client that stalls after %s',
+    async (_name, status, token, declared, connection) => {
+      await app.close();
+      await start(50);
+      await listen();
+      const socket = connect(port, '127.0.0.1');
+      let received = '';
+      socket.setEncoding('utf8').on('data', (chunk: string) => (received += chunk));
+      socket.on('error', () => {});
+      const closed = new Promise((resolve) => socket.on('close', resolve));
+
+      // Headers announce a body that never arrives.
+      socket.write(
+        `POST ${UPLOAD_URL} HTTP/1.1\r\nHost: test\r\n${PLAYER_TOKEN_HEADER}: ${token}\r\n` +
+          `Content-Length: ${declared}\r\n\r\n`,
+      );
+      await closed;
+
+      expect(received).toContain(`HTTP/1.1 ${status}`);
+      expect(received.toLowerCase()).toContain(`connection: ${connection}`);
+      expect(store.stats()).toEqual(EMPTY);
+    },
+  );
+
   it('answers as soon as the room is deleted mid-upload', async () => {
     await listen();
     const slot = reserved();
@@ -432,7 +503,7 @@ describe('streaming uploads over a socket', () => {
     req.destroy();
 
     expect(status).toBe(400);
-    expect(errorCode(body)).toBe('invalid_request');
+    expect(errorCode(body)).toBe('upload_aborted');
     expect(store.stats()).toEqual(EMPTY);
   });
 
@@ -497,17 +568,21 @@ describe('streaming uploads over a socket', () => {
   });
 });
 
-describe('buildApp', () => {
-  it('registers the photo routes without any rooms until the room manager is wired in', async () => {
-    const built = await buildApp();
+describe('logging', () => {
+  it('keeps player tokens and photo ids out of the info log', async () => {
+    const lines: string[] = [];
+    await app.close();
+    app = Fastify({ logger: { level: 'info', stream: { write: (line) => lines.push(line) } } });
+    await app.register(photoRoutes, { roomAccess: access, store });
 
-    try {
-      const response = await built.inject({ method: 'POST', url: UPLOAD_URL, payload: jpeg() });
+    const photoId = await uploadedId();
+    await remove(photoId, BO);
+    await remove(photoId);
 
-      expect(response.statusCode).toBe(404);
-      expect(errorCode(response.json())).toBe('room_not_found');
-    } finally {
-      await built.close();
-    }
+    const log = lines.join('');
+    expect(log).toContain(UPLOAD_URL);
+    expect(log).not.toContain(photoId);
+    expect(log).not.toContain(ANNA);
+    expect(log).not.toContain(BO);
   });
 });
