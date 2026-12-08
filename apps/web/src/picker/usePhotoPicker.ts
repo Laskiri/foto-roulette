@@ -73,7 +73,7 @@ export function usePhotoPicker(
         blob,
         width,
         height,
-        planted: id === next.plantedId,
+        planted: latest.current.config.settings.plantMode && id === next.plantedId,
       })),
       processing,
     });

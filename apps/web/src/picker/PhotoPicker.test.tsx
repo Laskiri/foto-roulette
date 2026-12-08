@@ -321,4 +321,16 @@ describe('PhotoPicker', () => {
     expect(onChange).toHaveBeenCalledOnce();
     expect(createObjectURL).not.toHaveBeenCalled();
   });
+
+  it('reports no planted photo once plant mode is off', async () => {
+    const { rerender, onChange } = setup({ settings: { plantMode: true } });
+    await pick(files(20));
+    await click('Plant et foto: billede 1');
+    expect(onChange.mock.lastCall![0].photos.filter((photo) => photo.planted)).toHaveLength(1);
+
+    rerender(<PhotoPicker rng={seededRng()} onChange={onChange} settings={{ plantMode: false }} />);
+    await click('Afvis billede 2');
+
+    expect(onChange.mock.lastCall![0].photos.some((photo) => photo.planted)).toBe(false);
+  });
 });
