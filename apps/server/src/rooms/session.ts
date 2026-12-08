@@ -27,14 +27,12 @@ export function createClientSession(
 
   function requireSeat(): Seat {
     const current = currentSeat();
-    // CONTRACT-GAP: `ErrorCodeSchema` has no code for "this socket has not joined a room".
-    if (!current) throw new RoomError('room_not_found', 'Create or join a room first');
+    if (!current) throw new RoomError('not_joined', 'Create or join a room first');
     return current;
   }
 
   function requireNoSeat(): void {
-    // CONTRACT-GAP: `ErrorCodeSchema` has no code for "this socket is already in a room".
-    if (currentSeat()) throw new RoomError('invalid_message', 'Already in a room');
+    if (currentSeat()) throw new RoomError('already_joined', 'Already in a room');
   }
 
   function handle(event: ClientEvent): void {
@@ -51,6 +49,11 @@ export function createClientSession(
       case 'update_settings': {
         const { code, playerId } = requireSeat();
         rooms.updateSettings(code, playerId, event.settings);
+        return;
+      }
+      case 'ready': {
+        const { code, playerId } = requireSeat();
+        rooms.setReady(code, playerId, event.ready);
         return;
       }
       case 'host_kick_player': {

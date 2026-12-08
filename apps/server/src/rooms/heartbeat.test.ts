@@ -4,6 +4,8 @@ import { startHeartbeat } from './heartbeat.js';
 function fakeSocket() {
   const listeners = new Map<string, () => void>();
   return {
+    readyState: 1,
+    OPEN: 1,
     ping: vi.fn(),
     terminate: vi.fn(),
     on: (event: string, listener: () => void) => listeners.set(event, listener),
@@ -26,6 +28,20 @@ describe('startHeartbeat', () => {
     vi.advanceTimersByTime(100);
 
     expect(socket.terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not ping a closing socket, and terminates it if the close never finishes', () => {
+    const socket = fakeSocket();
+    startHeartbeat(socket, 100);
+    socket.readyState = 2;
+
+    vi.advanceTimersByTime(100);
+    expect(socket.ping).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+
+    expect(socket.terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stops when the socket closes', () => {
