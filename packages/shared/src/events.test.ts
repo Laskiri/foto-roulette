@@ -365,7 +365,7 @@ describe.each([
 });
 
 describe('error codes added for the server', () => {
-  it.each(['player_still_connected', 'not_joined', 'already_joined'])(
+  it.each(['player_still_connected', 'not_joined', 'already_joined', 'rate_limited'])(
     'round-trips the %s code in a server error',
     (code) => {
       const event = { type: 'error', code, message: 'nope' };

@@ -1,5 +1,11 @@
 export { systemClock, type Clock } from './clock.js';
 export { RoomError } from './errors.js';
+export {
+  DEFAULT_RATE_LIMITS,
+  type RateLimiterOptions,
+  type RateLimitRule,
+  type RateLimits,
+} from './rate-limit.js';
 export type { Connection } from './room.js';
 export {
   DEFAULT_HOST_GRACE_MS,

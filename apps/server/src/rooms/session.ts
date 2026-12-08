@@ -1,6 +1,12 @@
 // Turns the messages of one socket into room operations.
-import { parseClientEvent, type ClientEvent, type ErrorCode } from '@foto-roulette/shared';
+import {
+  parseClientEvent,
+  RoomCodeSchema,
+  type ClientEvent,
+  type ErrorCode,
+} from '@foto-roulette/shared';
 import { RoomError } from './errors.js';
+import type { AttemptLimits } from './rate-limit.js';
 import type { Connection } from './room.js';
 import type { RoomManager, Seat } from './roomManager.js';
 
@@ -16,6 +22,7 @@ export function createClientSession(
   rooms: RoomManager,
   connection: Connection,
   onInternalError: (error: unknown) => void,
+  limits: AttemptLimits,
 ): ClientSession {
   /** Set once the socket has created or joined a room. */
   let seat: Seat | null = null;
@@ -41,12 +48,12 @@ export function createClientSession(
     switch (event.type) {
       case 'create_room':
         requireNoSeat();
-        seat = rooms.createRoom(event, connection, event.settings);
+        seat = limits.create(() => rooms.createRoom(event, connection, event.settings));
         return;
       case 'join_room':
-        if (event.role === 'tv') return unsupported('join_room as tv');
+        if (event.role === 'tv') return limits.join(() => unsupported('join_room as tv'));
         requireNoSeat();
-        seat = rooms.joinRoom(event.roomCode, event, connection);
+        seat = limits.join(() => rooms.joinRoom(event.roomCode, event, connection));
         return;
       case 'update_settings': {
         const { code, playerId } = requireSeat();
@@ -71,9 +78,13 @@ export function createClientSession(
   return {
     receive(text) {
       try {
-        const parsed = parseClientEvent(decodeJson(text));
-        // The message is fixed on purpose: input may hold a player token and is never echoed.
-        if (!parsed.success) return sendError('invalid_message', 'Not a valid client event');
+        const input = decodeJson(text);
+        const parsed = parseClientEvent(input);
+        if (!parsed.success) {
+          if (hasInvalidRoomCode(input)) limits.invalidCode();
+          // The message is fixed on purpose: input may hold a player token and is never echoed.
+          return sendError('invalid_message', 'Not a valid client event');
+        }
         handle(parsed.data);
       } catch (error) {
         if (error instanceof RoomError) return sendError(error.code, error.message);
@@ -89,6 +100,13 @@ export function createClientSession(
       seat = null;
     },
   };
+}
+
+/** Whether `input` is a `join_room` whose room code could not name any room. */
+function hasInvalidRoomCode(input: unknown): boolean {
+  if (typeof input !== 'object' || input === null) return false;
+  const { type, roomCode } = input as Record<string, unknown>;
+  return type === 'join_room' && !RoomCodeSchema.safeParse(roomCode).success;
 }
 
 /** `undefined`, which no schema accepts, for text that is not JSON. */

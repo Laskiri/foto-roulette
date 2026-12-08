@@ -489,6 +489,11 @@ export const ErrorCodeSchema = z.enum([
   'not_joined',
   /** A socket that already holds a seat sent `create_room` or `join_room` again. */
   'already_joined',
+  /**
+   * Too many `create_room` or `join_room` attempts. The socket stays open, and the client may retry
+   * later.
+   */
+  'rate_limited',
   'internal_error',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

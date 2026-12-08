@@ -16,6 +16,7 @@ const ERROR_TEXT: Record<RoomErrorCode, string> = {
   not_joined: 'Du er ikke med i rummet endnu.',
   already_joined: 'Du er allerede med i rummet.',
   internal_error: 'Serverfejl. Prøv igen om lidt.',
+  rate_limited: 'For mange forsøg. Vent lidt og prøv igen.',
   connection_lost: 'Forbindelsen blev afbrudt. Prøv igen.',
 };
 
