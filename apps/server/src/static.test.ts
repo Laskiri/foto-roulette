@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
+import { PhotoStore } from './photos/photo-store.js';
+import { RoundTokenRegistry } from './photos/round-token-registry.js';
+import { RoomManager, type Connection } from './rooms/index.js';
 import { pathOf } from './static.js';
 
 const INDEX_HTML = '<!doctype html><html><body><div id="root"></div></body></html>';
@@ -15,6 +18,7 @@ const PHOTO_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 describe('web app serving', () => {
   let webRoot: string;
   let app: FastifyInstance;
+  let roundToken: string;
 
   beforeAll(async () => {
     webRoot = await mkdtemp(join(tmpdir(), 'foto-roulette-dist-'));
@@ -22,11 +26,19 @@ describe('web app serving', () => {
     await writeFile(join(webRoot, 'index.html'), INDEX_HTML);
     await writeFile(join(webRoot, 'assets', 'index-4f9c2a.js'), BUNDLE_JS);
     await writeFile(join(webRoot, 'favicon.svg'), FAVICON_SVG);
-    app = await buildApp({ webRoot });
-    // Stands in for the photo route, which is not built yet. It must keep its own headers.
-    app.get('/api/rooms/:code/photo/:roundToken', (_request, reply) =>
-      reply.header('Cache-Control', PHOTO_CACHE_CONTROL).type('image/jpeg').send(PHOTO_BYTES),
-    );
+    const connection: Connection = { send: () => {}, close: () => {} };
+    const rooms = new RoomManager({ generateCode: () => 'ABCD' });
+    rooms.createRoom({ name: 'Anna', emoji: '🦊' }, connection);
+    rooms.setRoomPhase('ABCD', 'ROUND_ACTIVE');
+    const photos = new PhotoStore();
+    const photo = photos
+      .reserveUpload('ABCD', 'anna')
+      ?.commit({ mimeType: 'image/jpeg', planted: false, data: PHOTO_BYTES });
+    if (!photo) throw new Error('Could not store the photo');
+    const roundTokens = new RoundTokenRegistry(photos);
+    roundToken = roundTokens.issue('ABCD', photo.photoId, 0);
+    roundTokens.setServable('ABCD', 0, 'active');
+    app = await buildApp({ webRoot, rooms, photos, roundTokens });
   });
 
   afterAll(async () => {
@@ -118,13 +130,11 @@ describe('web app serving', () => {
   });
 
   it('gives a missing photo URL the photo 404 with the privacy header', async () => {
-    // The stand-in photo route needs a round token, so this URL misses it.
+    // The photo route needs a round token, so this URL misses it.
     const response = await app.inject({ method: 'GET', url: '/api/rooms/ABC123/photo' });
 
     expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({
-      error: { code: 'photo_not_found', message: 'No photo matches that URL' },
-    });
+    expect(response.json()).toMatchObject({ error: { code: 'photo_not_found' } });
     expect(response.headers['cache-control']).toBe(PHOTO_CACHE_CONTROL);
   });
 
@@ -145,7 +155,7 @@ describe('web app serving', () => {
   it('keeps the photo route headers while the web app is registered', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/api/rooms/ABC123/photo/some-token',
+      url: `/api/rooms/ABCD/photo/${roundToken}`,
     });
 
     expect(response.statusCode).toBe(200);

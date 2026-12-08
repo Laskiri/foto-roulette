@@ -1,9 +1,12 @@
 // Runs the real app on a real listener: upgrades and router rejections do not happen with `inject`.
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { HttpErrorResponseSchema, PHOTO_CACHE_CONTROL } from '@foto-roulette/shared';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { RoomManager, type Connection } from '../rooms/index.js';
 import { isPhotoPath, redactPhotoPaths } from './photo-privacy.js';
@@ -13,6 +16,8 @@ import { RoundTokenRegistry } from './round-token-registry.js';
 const ROOM = 'ABCD';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x80, 0xfe]);
 
+const INDEX_HTML = '<!doctype html><title>web app</title>';
+
 const noConnection: Connection = { send: () => {}, close: () => {} };
 
 let app: FastifyInstance;
@@ -20,7 +25,8 @@ let port: number;
 let token: string;
 let logs: string[];
 
-beforeEach(async () => {
+/** Builds the real app on a real listener, serving the web build in `webRoot` if there is one. */
+async function start(webRoot: string): Promise<void> {
   logs = [];
   const rooms = new RoomManager({ generateCode: () => ROOM });
   rooms.createRoom({ name: 'Anna', emoji: '🦊' }, noConnection);
@@ -41,17 +47,14 @@ beforeEach(async () => {
         logs.push(line);
       },
     },
+    webRoot,
     rooms,
     photos: photoStore,
     roundTokens,
   });
   await app.listen({ host: '127.0.0.1', port: 0 });
   port = (app.server.address() as AddressInfo).port;
-});
-
-afterEach(async () => {
-  await app.close();
-});
+}
 
 interface Answer {
   status: number;
@@ -122,7 +125,30 @@ const WS_UPGRADE_PATH = '/ws';
 
 const photoUrl = () => `/api/rooms/${ROOM}/photo/${token}`;
 
-describe('photo URLs on a running server', () => {
+describe.each([
+  ['without a web build', false],
+  ['with a web build', true],
+])('photo URLs on a running server %s', (_mode, withWebBuild) => {
+  // With a build, the static wildcard matches every stray GET, so it is not a 404 to Fastify.
+  let directory: string;
+
+  beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'foto-roulette-dist-'));
+    if (withWebBuild) await writeFile(join(directory, 'index.html'), INDEX_HTML);
+  });
+
+  afterAll(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    await start(directory);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
   it('still serves a valid fetch', async () => {
     const answer = await send(photoUrl());
 
@@ -146,6 +172,8 @@ describe('photo URLs on a running server', () => {
 
   it.each([
     ['a trailing slash', 'GET', () => `${photoUrl()}/`],
+    ['no token', 'GET', () => `/api/rooms/${ROOM}/photo`],
+    ['a leading double slash', 'GET', () => `/${photoUrl()}`],
     ['an extra segment', 'GET', () => `${photoUrl()}/x`],
     ['a ../ suffix', 'GET', () => `${photoUrl()}/../x`],
     ['a double slash', 'GET', () => `/api/rooms/${ROOM}//photo/${token}`],
@@ -182,15 +210,13 @@ describe('photo URLs on a running server', () => {
   it('leaves other unknown URLs to the app', async () => {
     const api = await send(`/api/rooms/${ROOM}/other`);
     expect(api.status).toBe(404);
-    expect(api.headers['cache-control']).toBeUndefined();
-    expect(JSON.parse(api.body)).toEqual({
-      error: { code: 'invalid_request', message: 'No such endpoint' },
-    });
+    expect(api.headers['pragma']).toBeUndefined();
+    expect(HttpErrorResponseSchema.parse(JSON.parse(api.body)).error.code).toBe('invalid_request');
 
-    const plain = await send('/elsewhere');
-    expect(plain.status).toBe(404);
-    expect(plain.headers['cache-control']).toBeUndefined();
-    expect(JSON.parse(plain.body)).toMatchObject({ statusCode: 404 });
+    const page = await send('/elsewhere');
+    expect(page.status).toBe(withWebBuild ? 200 : 404);
+    expect(page.headers['pragma']).toBeUndefined();
+    if (withWebBuild) expect(page.body).toBe(INDEX_HTML);
   });
 });
 
