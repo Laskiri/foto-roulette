@@ -1,0 +1,92 @@
+/* The TV round: the hero photo beside a giant countdown ring. Sizes follow the viewport height, so
+   1280×720 and 1920×1080 look alike. */
+.tv-round {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 28%);
+  align-items: stretch;
+  gap: calc(var(--tv-unit) * 2);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tv-round-stage {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv-round-stage .tv-photo {
+  height: 100%;
+}
+
+.tv-round-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tv-unit);
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv-round-count {
+  font-size: 1.4em;
+  font-weight: 900;
+  color: var(--color-text);
+}
+
+/* Square, sized by whichever is smaller so that it never clips at either resolution. */
+.tv-ring {
+  position: relative;
+  width: min(58vh, 24vw);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.tv-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.tv-ring-track,
+.tv-ring-bar {
+  fill: none;
+  stroke-width: 9;
+}
+
+.tv-ring-track {
+  stroke: var(--color-surface-inset);
+}
+
+.tv-ring-bar {
+  stroke: var(--color-highlight);
+  stroke-linecap: round;
+}
+
+.tv-ring-warning .tv-ring-bar {
+  stroke: var(--color-primary);
+}
+
+.tv-ring-number {
+  position: relative;
+  font-size: min(15vh, 9vw);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.tv-ring-warning .tv-ring-number {
+  color: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-ring-bar {
+    transition: none;
+  }
+}

@@ -2,8 +2,10 @@
 // `&as=guest|tv|host-tv` (default: host). On `/tv/…` the default viewer is a plain TV.
 import { RoomPhaseSchema, type RoomPhase } from '@foto-roulette/shared';
 import { createRoomSession, type Credentials, type RoomSession } from '../net';
+import { overrideRoundPhotoUrl } from '../ui/roundPhoto';
 import { MOCK_PLAYER_TOKEN, MOCK_ROOM_CODE, mockSnapshot, type MockViewer } from './fixtures';
 import { createMockNetwork } from './mockSocket';
+import { MOCK_PHOTO_URL } from './photo';
 
 /** A session that is already joining a mock room in `phase`. Nothing is persisted. */
 export function createMockSession(phase: RoomPhase, viewer: MockViewer = 'host'): RoomSession {
@@ -73,5 +75,6 @@ export function startMockFromUrl(
   const isTv = viewer === 'tv' || viewer === 'host-tv';
   const path = `/${isTv ? 'tv' : 'r'}/${MOCK_ROOM_CODE}`;
   if (location.pathname !== path) history.replaceState(null, '', `${path}${location.search}`);
+  overrideRoundPhotoUrl(() => MOCK_PHOTO_URL);
   return createMockSession(phase.data, viewer);
 }

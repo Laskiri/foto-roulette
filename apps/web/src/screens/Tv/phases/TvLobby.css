@@ -1,0 +1,135 @@
+/* The TV lobby: the invitation on the left, every player's tile on the right. */
+.tv-lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  align-items: stretch;
+  gap: calc(var(--tv-unit) * 3);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tv-invite {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tv-unit);
+  min-width: 0;
+}
+
+.tv-invite .tv-join-code {
+  /* The trailing letter spacing would otherwise offset the code. */
+  margin-right: -0.2em;
+}
+
+/* Dark modules on a light ground, which every camera reads. QR code colours are set as CSS, because
+   its attributes cannot take variables: the first path is the ground, the last one the modules. */
+.tv-qr {
+  width: min(40vh, 30vw);
+  aspect-ratio: 1;
+  padding: calc(var(--tv-unit) * 0.8);
+  border-radius: var(--radius-card);
+  background: var(--color-text);
+}
+
+.tv-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tv-qr path:first-child {
+  fill: var(--color-text);
+}
+
+.tv-qr path:last-child {
+  fill: var(--color-canvas);
+}
+
+.tv-roster {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: var(--tv-unit);
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tv-unit) * 0.4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--tv-unit);
+  background: var(--color-surface);
+  border: 2px solid var(--player-fill);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  animation: tv-player-in 450ms ease-out both;
+  transition:
+    box-shadow 300ms ease,
+    background-color 300ms ease;
+}
+
+.tv-player-emoji {
+  display: grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  background: var(--player-fill);
+  font-size: 1.1em;
+}
+
+.tv-player-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-player-status {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.8em;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A player who has picked their photos glows in the success colour. */
+.tv-player-ready {
+  background: var(--color-success-soft);
+  box-shadow: 0 0 0 3px var(--color-success);
+}
+
+.tv-player-ready .tv-player-status {
+  color: var(--color-success-text);
+  font-weight: 800;
+}
+
+@keyframes tv-player-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-player {
+    animation: none;
+    transition: none;
+  }
+}
