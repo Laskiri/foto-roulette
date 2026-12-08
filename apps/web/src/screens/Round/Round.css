@@ -1,0 +1,318 @@
+/* Spilleskærm. The screen is exactly one viewport high and the photo takes what the HUD and the
+   answers leave over, so nothing scrolls. */
+.round {
+  height: 100dvh;
+  gap: 0;
+  padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
+}
+
+.round-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-height: 0;
+}
+
+.round-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.round-hud {
+  --timer-color: var(--color-success);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.round-hud[data-urgency='warning'] {
+  --timer-color: var(--color-highlight);
+}
+
+.round-hud[data-urgency='urgent'] {
+  --timer-color: var(--color-primary);
+}
+
+.round-pill {
+  justify-self: start;
+  margin: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.round-pill-progress {
+  justify-self: end;
+  border-color: var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.round-clock {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--timer-color) calc(var(--time-left) * 360deg),
+    var(--color-border) 0
+  );
+  color: var(--timer-color);
+  font-size: 1.25rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-clock span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--color-surface-inset);
+}
+
+.round-timebar {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+}
+
+.round-timebar-fill {
+  height: 100%;
+  background: var(--timer-color);
+  transform: scaleX(var(--time-left));
+  transform-origin: left;
+  transition:
+    transform 100ms linear,
+    background-color 300ms;
+}
+
+.round-frame {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 140px;
+  margin: 0;
+  overflow: hidden;
+  border: 6px solid var(--color-surface-inset);
+  border-radius: var(--radius-card);
+  outline: 1px solid var(--color-border-strong);
+  background: var(--color-surface-inset);
+  box-shadow: var(--shadow-card);
+}
+
+.round-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.round-photo:not([data-status='ready']) {
+  visibility: hidden;
+}
+
+.round-photo-loading,
+.round-photo-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-weight: 700;
+}
+
+.round-photo-error p {
+  margin: 0;
+}
+
+.round-frame > .round-photo-loading,
+.round-frame > .round-photo-error {
+  position: absolute;
+  inset: 0;
+}
+
+.round-answer-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.round-message {
+  margin: 0;
+  text-align: center;
+  color: var(--color-highlight);
+  font-weight: 800;
+}
+
+.round-answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.round-answers-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.round-answer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-sm) var(--space-md);
+  border: 3px solid transparent;
+  border-radius: var(--radius-button);
+  background: var(--player-fill);
+  color: var(--player-text);
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.round-answer:active:enabled {
+  transform: scale(0.96);
+}
+
+.round-answer:disabled {
+  cursor: default;
+}
+
+.round-answer:disabled[aria-pressed='false'] {
+  opacity: 0.4;
+}
+
+.round-answer[aria-pressed='true'] {
+  border-color: var(--color-text);
+  box-shadow: var(--shadow-glow);
+}
+
+.round-answer-emoji {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.round-answer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.round-answers-compact .round-answer {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tap-target);
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-md);
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.round-answers-compact .round-answer-emoji {
+  font-size: 1.1rem;
+}
+
+.round-answers-compact .round-answer-name {
+  max-width: 100%;
+}
+
+.round-own-photo {
+  padding: var(--space-xl) var(--space-lg);
+  border: 1px solid var(--color-highlight);
+  border-radius: var(--radius-card);
+  background: var(--color-highlight-soft);
+  text-align: center;
+}
+
+.round-own-photo p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.round-own-photo .round-own-photo-title {
+  margin-bottom: var(--space-sm);
+  color: var(--color-highlight);
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+
+/* Below the reconnecting pill (z-index 10). */
+.round-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-lg);
+  padding: max(var(--space-lg), env(safe-area-inset-top))
+    max(var(--space-lg), env(safe-area-inset-right))
+    max(var(--space-lg), env(safe-area-inset-bottom))
+    max(var(--space-lg), env(safe-area-inset-left));
+  background: var(--color-canvas) var(--gradient-canvas);
+}
+
+.round-overlay .round-pill {
+  justify-self: center;
+}
+
+.round-overlay h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 900;
+}
+
+.round-spinner {
+  font-size: 3rem;
+  animation: round-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes round-pulse {
+  to {
+    transform: scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round-spinner {
+    animation: none;
+  }
+
+  .round-timebar-fill {
+    transition: none;
+  }
+
+  .round-answer:active:enabled {
+    transform: none;
+  }
+}
