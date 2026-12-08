@@ -5,10 +5,12 @@ import {
   type RoomPhase,
   type RoomSnapshot,
 } from '@foto-roulette/shared';
+import { makeCurrentRound, MOCK_ROUND_TOKEN } from './roundFixtures';
+
+export { MOCK_ROUND_TOKEN };
 
 export const MOCK_ROOM_CODE = 'K7P4';
 export const MOCK_PLAYER_TOKEN = 'mock-player-token-0001';
-export const MOCK_ROUND_TOKEN = 'mock-round-token-0007';
 
 /**
  * Who the snapshot is tailored to: the host (Sofie), another player (Mads), a plain TV or a TV
@@ -155,14 +157,11 @@ export function mockSnapshot(
         ? null
         : { roundNumber: 7, roundCount: 15, roundCountAdjusted: false },
     round: inRound
-      ? {
-          roundToken: MOCK_ROUND_TOKEN,
+      ? makeCurrentRound({
           roundStartTs: active ? now : null,
           roundEndTs: active ? now + DEFAULT_ROOM_SETTINGS.answerSeconds * 1000 : null,
           guessedPlayerIds: active ? ['p4', 'p5'] : [],
-          eligibleCount: 5,
-          yourGuess: null,
-        }
+        })
       : null,
     reveal: phase === 'ROUND_REVEAL' ? reveal(now) : null,
     scoreboard: phase === 'SCOREBOARD' ? scoreboard(now) : null,

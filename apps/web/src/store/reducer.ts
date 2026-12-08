@@ -119,6 +119,7 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
           // but the photo's owner until `round_active`.
           eligibleCount: Math.max(snapshot.players.filter((p) => p.connected).length - 1, 0),
           yourGuess: null,
+          youOwnPhoto: event.youOwnPhoto,
         },
       }));
 
@@ -134,6 +135,7 @@ function applyServerEvent(state: RoomState, event: ServerEvent, receivedAt: numb
                 roundStartTs: event.roundStartTs,
                 roundEndTs: event.roundEndTs,
                 eligibleCount: event.eligibleCount,
+                youOwnPhoto: event.youOwnPhoto,
               },
             },
       );

@@ -54,6 +54,12 @@ const cases: Case[] = [
     valid: { error: { code: 'upload_aborted', message: 'client closed the upload' } },
     invalid: [{ error: { code: 'upload_cancelled', message: '' } }],
   },
+  {
+    name: 'error response with not_found',
+    schema: HttpErrorResponseSchema,
+    valid: { error: { code: 'not_found', message: 'no such route' } },
+    invalid: [{ error: { code: 'photo_missing', message: '' } }],
+  },
 ];
 
 describe.each(cases)('$name', ({ schema, valid, invalid }) => {

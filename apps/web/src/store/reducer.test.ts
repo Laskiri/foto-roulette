@@ -1,6 +1,7 @@
 import { RoomSnapshotSchema, type RoomPhase, type ServerEvent } from '@foto-roulette/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { MOCK_PLAYER_TOKEN, MOCK_ROUND_TOKEN, mockSnapshot } from '../mocks/fixtures';
+import { makeRoundActiveEvent, makeRoundPrepareEvent } from '../mocks/roundFixtures';
 import { initialRoomState, roomReducer, type RoomState } from './reducer';
 import { createRoomStore } from './store';
 
@@ -71,48 +72,63 @@ describe('roomReducer', () => {
   });
 
   it('round_prepare starts a round and clears the previous phase', () => {
-    const state = apply(joined('SCOREBOARD'), {
-      type: 'round_prepare',
-      roundNumber: 8,
-      roundCount: 15,
-      roundToken: otherToken,
-    });
+    const state = apply(
+      joined('SCOREBOARD'),
+      makeRoundPrepareEvent({ roundNumber: 8, roundToken: otherToken }),
+    );
 
     expect(state.snapshot).toMatchObject({
       phase: 'ROUND_PREPARE',
       game: { roundNumber: 8, roundCount: 15, roundCountAdjusted: false },
-      round: { roundToken: otherToken, roundStartTs: null, yourGuess: null, eligibleCount: 5 },
+      round: {
+        roundToken: otherToken,
+        roundStartTs: null,
+        yourGuess: null,
+        eligibleCount: 5,
+        youOwnPhoto: false,
+      },
       scoreboard: null,
       reveal: null,
     });
   });
 
+  it.each([true, false])('round_prepare records youOwnPhoto %s', (youOwnPhoto) => {
+    const state = apply(
+      joined('SCOREBOARD'),
+      makeRoundPrepareEvent({ roundToken: otherToken, youOwnPhoto }),
+    );
+
+    expect(state.snapshot?.round).toMatchObject({ roundToken: otherToken, youOwnPhoto });
+  });
+
   it('round_prepare from the lobby notices a lowered round count', () => {
-    const state = apply(joined('LOBBY'), {
-      type: 'round_prepare',
-      roundNumber: 1,
-      roundCount: 12,
-      roundToken: otherToken,
-    });
+    const state = apply(
+      joined('LOBBY'),
+      makeRoundPrepareEvent({ roundNumber: 1, roundCount: 12, roundToken: otherToken }),
+    );
 
     expect(state.snapshot?.game?.roundCountAdjusted).toBe(true);
   });
 
   it('round_active starts the timer of the prepared round', () => {
     const before = joined('ROUND_PREPARE');
-    const event: ServerEvent = {
-      type: 'round_active',
-      roundToken: MOCK_ROUND_TOKEN,
+    const event = makeRoundActiveEvent({
       roundStartTs: NOW,
       roundEndTs: NOW + 5000,
       eligibleCount: 3,
-    };
+    });
 
     expect(apply(before, { ...event, roundToken: otherToken })).toBe(before);
     expect(apply(before, event).snapshot).toMatchObject({
       phase: 'ROUND_ACTIVE',
       round: { roundStartTs: NOW, roundEndTs: NOW + 5000, eligibleCount: 3 },
     });
+  });
+
+  it.each([true, false])('round_active records youOwnPhoto %s', (youOwnPhoto) => {
+    const state = apply(joined('ROUND_PREPARE'), makeRoundActiveEvent({ youOwnPhoto }));
+
+    expect(state.snapshot?.round).toMatchObject({ youOwnPhoto });
   });
 
   it('guess_accepted records the own guess for the running round only', () => {
@@ -219,14 +235,9 @@ describe('roomReducer', () => {
   });
 
   it('ignores incremental events before joining', () => {
-    expect(
-      apply(initialRoomState, {
-        type: 'round_prepare',
-        roundNumber: 1,
-        roundCount: 15,
-        roundToken: otherToken,
-      }),
-    ).toBe(initialRoomState);
+    expect(apply(initialRoomState, makeRoundPrepareEvent({ roundToken: otherToken }))).toBe(
+      initialRoomState,
+    );
   });
 
   it('reset forgets the room but keeps the connection and error', () => {
