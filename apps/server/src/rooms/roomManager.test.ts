@@ -2,6 +2,7 @@ import {
   AVATAR_EMOJIS,
   DEFAULT_ROOM_SETTINGS,
   MAX_PLAYERS,
+  MIN_UPLOAD_PHOTOS,
   PlayerTokenSchema,
   ROOM_CODE_ALPHABET,
   RoomCodeSchema,
@@ -242,7 +243,7 @@ describe('create and join', () => {
 
     anna.send({ type: 'create_room', name: 'Igen', emoji: '🦊' });
 
-    expect(anna.connection.errorCode).toBe('invalid_message');
+    expect(anna.connection.errorCode).toBe('already_joined');
   });
 });
 
@@ -289,7 +290,65 @@ describe('settings', () => {
 
     stranger.send({ type: 'update_settings', settings: {} });
 
-    expect(stranger.connection.errorCode).toBe('room_not_found');
+    expect(stranger.connection.errorCode).toBe('not_joined');
+  });
+});
+
+describe('ready', () => {
+  const photos = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ photoId: `photo-${index}`, planted: false }));
+
+  it(`needs ${MIN_UPLOAD_PHOTOS} uploaded photos`, () => {
+    const { rooms, host } = setup();
+    const anna = host('Anna');
+    rooms.setPlayerPhotos(anna.code, anna.playerId, photos(MIN_UPLOAD_PHOTOS - 1));
+
+    anna.send({ type: 'ready', ready: true });
+
+    expect(anna.connection.errorCode).toBe('not_enough_photos');
+    expect(anna.connection.snapshot.players[0]?.photosReady).toBe(false);
+  });
+
+  it('can be set and withdrawn, and everybody is told', () => {
+    const { rooms, host, join } = setup();
+    const anna = host('Anna');
+    const bo = join(anna.code, 'Bo');
+    rooms.setPlayerPhotos(anna.code, anna.playerId, photos(MIN_UPLOAD_PHOTOS));
+
+    anna.send({ type: 'ready', ready: true });
+    expect(bo.connection.snapshot.players[0]?.photosReady).toBe(true);
+    anna.send({ type: 'ready', ready: false });
+
+    expect(bo.connection.snapshot.players[0]?.photosReady).toBe(false);
+  });
+
+  it('is withdrawn when the photos change', () => {
+    const { rooms, host } = setup();
+    const anna = host('Anna');
+    rooms.setPlayerPhotos(anna.code, anna.playerId, photos(MIN_UPLOAD_PHOTOS));
+    anna.send({ type: 'ready', ready: true });
+
+    rooms.setPlayerPhotos(anna.code, anna.playerId, photos(MIN_UPLOAD_PHOTOS + 1));
+
+    expect(anna.connection.snapshot.players[0]).toMatchObject({
+      photosReady: false,
+      photoCount: MIN_UPLOAD_PHOTOS + 1,
+    });
+    expect(anna.connection.snapshot.photoPoolSize).toBe(MIN_UPLOAD_PHOTOS + 1);
+    expect(anna.connection.snapshot.you?.photos).toHaveLength(MIN_UPLOAD_PHOTOS + 1);
+  });
+
+  it('is only possible in the lobby and with a seat', () => {
+    const { rooms, host, client } = setup();
+    const anna = host('Anna');
+    rooms.setRoomPhase(anna.code, 'ROUND_ACTIVE');
+    const stranger = client();
+
+    anna.send({ type: 'ready', ready: false });
+    stranger.send({ type: 'ready', ready: false });
+
+    expect(anna.connection.errorCode).toBe('wrong_phase');
+    expect(stranger.connection.errorCode).toBe('not_joined');
   });
 });
 
@@ -323,9 +382,19 @@ describe('kick', () => {
     const { anna, bo, kick } = lobby();
 
     kick(anna, bo.playerId);
-    expect(anna.connection.errorCode).toBe('invalid_message');
+    expect(anna.connection.errorCode).toBe('player_still_connected');
     kick(anna, anna.playerId);
     expect(anna.connection.errorCode).toBe('invalid_message');
+  });
+
+  it('never removes the host, not even a disconnected one', () => {
+    const { rooms, anna } = lobby();
+    anna.session.disconnect();
+
+    expect(() => rooms.kickPlayer(anna.code, anna.playerId, anna.playerId)).toThrow(
+      'The host cannot kick themselves',
+    );
+    expect(rooms.authenticatePlayer(anna.code, anna.token)).not.toBeNull();
   });
 
   it('rejects other players, unknown targets and other phases', () => {
@@ -430,7 +499,7 @@ describe('connections', () => {
     rooms.connectPlayer(anna.code, anna.playerId, newer);
     expect(anna.connection.closed).toBe(true);
     anna.send({ type: 'update_settings', settings: { roundCount: 10 } });
-    expect(anna.connection.errorCode).toBe('room_not_found');
+    expect(anna.connection.errorCode).toBe('not_joined');
     anna.session.disconnect();
 
     expect(newer.snapshot.players[0]?.connected).toBe(true);
